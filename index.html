@@ -84,7 +84,7 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
 <nav id="legende" aria-label="Bauten und Ansicht">
   <div class="rahmen">
     <h1>Saarlouis und Nachbarorte um 1870</h1>
-    <p>Festungsstadt nach dem Plan von 1767, historischen Fotos und den Maßen der Schwesterfestung Neuf-Brisach. Roden, Fraulautern, Lisdorf und der Horizont nach den Karten von 1882.</p>
+    <p>Festungsstadt nach dem Plan von 1767, historischen Fotos und den Maßen der Schwesterfestung Neuf-Brisach. Die Nachbarorte von Wallerfangen bis Neuforweiler und der Horizont nach den Karten von 1882.</p>
     <label class="schalter"><input type="checkbox" id="mit-plan">Plan von 1767 und Karte von 1882 einblenden</label>
     <label class="schalter"><input type="checkbox" id="mit-beleg">Beleggrad einfärben</label>
     <ul id="belege" hidden></ul>
@@ -98,13 +98,18 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
         <li>Lage, Maßstab und erhaltene Bauten: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL).</li>
         <li>Höhen von Wall und Graben: gemessen am heutigen Neuf-Brisach (Daten: <a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a>). Für Saarlouis sind sie übertragen, nicht belegt.</li>
         <li>Roden, Fraulautern, Lisdorf, Steinrausch, Saar, Straßen und Bahn sowie die Landschaft am Horizont: Messtischblätter 1882, <a href="https://www.deutschefotothek.de/documents/obj/71057033" target="_blank" rel="noopener">6606 Saarlouis</a>, <a href="https://www.deutschefotothek.de/documents/obj/71057066" target="_blank" rel="noopener">6706 Ludweiler</a> und <a href="https://www.oldmapsonline.org/map/slub/10000522" target="_blank" rel="noopener">6605 Gr. Hemmersdorf</a>, SLUB / Deutsche Fotothek, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Zusammengesetzt, gedreht und auf den Plan von 1767 eingepasst. Abweichungen von 10 bis 25 Metern sind möglich.</li>
+        <li>Prims, Dillinger Hüttenkanal und der Ellbach oberhalb von Roden bis Saarwellingen: Lauf nach Blatt 6606 von 1882, aus einer groben Fassung des Blatts (rund 10 Meter je Bildpunkt). Breiten sind gemittelt. Ufer, Wehre, Brücken und Teiche fehlen bis auf den Hüttenweiher, an der Mündung ist der Höhenunterschied zur Saar vereinfacht.</li>
+        <li>Wallerfangen, Beaumarais, Picard und Neuforweiler: Straßen und Häuserzeilen nach groben Fassungen der Blätter 6606 und 6706, auf 10 bis 20 Meter genau. Schuppen, Hinterhäuser und Gärten fehlen. Kirchen, Schloss und Adolphshöhe stehen auf heutigen Grundrissen (OpenStreetMap). Die Steingutfabrik ist auf vier Flügel vereinfacht, ihre Höhen und der Schornstein sind vermutet.</li>
         <li>Höhenzüge wie Limberg, Saargau, Litermont und Steinrausch: heutige Höhen, auf 100 Meter vergröbert und nicht überhöht, ohne die Halden bei Ensdorf und Dillingen (<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>). Das Tal ist eben dargestellt.</li>
-        <li>Außerhalb des Kartenrahmens ist alles vereinfacht: Wald und Wiesen hat ein Programm aus den Zeichen der Karte gelesen, Wallerfangen, Beaumarais, Picard, Dillingen und die übrigen Orte sind Häuserzeilen ohne eigene Beschreibung. Wo keine Karte von 1882 vorlag, vor allem hinter Felsberg, gelten die heutigen Waldgrenzen (OpenStreetMap).</li>
+        <li>Dillinger Hütte: 13 Hallen und der Hüttenweiher nach Blatt 6606 von 1882, auf der groben Fassung nur ungefähr abzulesen. Welche Gebäude dort zum Werk gehörten und wozu sie dienten, sagt die Karte nicht. Aussehen und Rauch folgen einer <a href="https://commons.wikimedia.org/wiki/File:Dillinger_h%C3%BCtte_Borchel_1865.jpg" target="_blank" rel="noopener">Lithografie von Borchel (1865)</a>, dazu kommt ein <a href="https://commons.wikimedia.org/wiki/File:Dillinger_H%C3%BCtte_Weiher_1890.jpg" target="_blank" rel="noopener">Foto vom Weiher um 1890</a>. Höhen sowie Zahl und Standorte der Schornsteine sind vermutet. Hochöfen, Werksgleise und das Alte Schloss fehlen.</li>
+        <li>Außerhalb des Kartenrahmens ist alles vereinfacht: Wald und Wiesen hat ein Programm aus den Zeichen der Karte gelesen, Dillingen und die übrigen fernen Orte sind Häuserzeilen ohne eigene Beschreibung. Wo keine Karte von 1882 vorlag, vor allem hinter Felsberg, gelten die heutigen Waldgrenzen (OpenStreetMap).</li>
         <li>Alter Friedhof Fraulautern: Lage und Umriss nach der Karte. Mauer, Tor, Wege und Gräber sind vermutet, ein Bild der Kapelle von außen vor 1944 fehlt.</li>
-        <li>Wohnhäuser sind Typen. Kein einzelnes Haus ist rekonstruiert.</li>
+        <li>Wohnhäuser sind Typen. Kein einzelnes Haus ist rekonstruiert. Auch Gesimse, Kaminplatten, Türstufen und Quaderfugen sind typische Zutaten ohne Beleg.</li>
+        <li>Vom Vorgraben zeigt der Plan nur Lage und Breite. Tiefe, Böschung, Wasserstand und der gemauerte Durchlass unter der Straße sind vermutet.</li>
+        <li>Himmel, Wolken, Baumformen und das Licht eines Sommernachmittags sind frei gewählt.</li>
         <li>Verlauf der Äcker, Obstbäume und Beete ist angedeutet. Wald, Wiesen und Gärten folgen der Karte.</li>
         <li>Nicht dargestellt ist das Fort Rauch zwischen Stadt und Lisdorf. Eine ältere preußische Karte zeigt es, die von 1882 nicht mehr.</li>
-        <li>Oberflächen: <a href="https://polyhaven.com/textures" target="_blank" rel="noopener">Poly Haven</a> (CC0).</li>
+        <li>Oberflächen: <a href="https://polyhaven.com/textures" target="_blank" rel="noopener">Poly Haven</a> (CC0). Fassaden, Quader, Wasser und Himmel sind berechnet.</li>
         <li>Fotos des Städtischen Museums sind verlinkt, nicht eingebunden.</li>
       </ul>
     </details>

@@ -26,7 +26,7 @@ const drin = ([x, y], p) => p.reduce((innen, [ax, ay], i) => {
 
 // Umrisse, Ausgangsdaten und Listeneinträge beider Dateien
 const ids = new Set();
-for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.meta.rahmen]])
+for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.meta.blick]])
   for (const o of datei.objekte) {
     pruefe(!ids.has(o.id), `${o.id}: doppelte id`);
     ids.add(o.id);
@@ -78,6 +78,12 @@ const amTor = (punkte['ravelin-9'][3][0] - punkte['tenaille-8'][2][0]) * M;
 const grabenMittel = bastion.reduce((a, b) => a + b) / bastion.length;
 pruefe(Math.abs(grabenMittel - 36) < 7, `Hauptgraben vor den Bastionen ${grabenMittel.toFixed(1)} m statt rund 36 m`);
 
+// Vorgraben: app.js schneidet ihn aus der Landfläche, dazu muss er mit ganzer Breite in genau einer liegen
+for (const o of stadt.objekte.filter((o) => o.art === 'vorgraben')) {
+  const um = stadt.objekte.filter((l) => l.art === 'land' && o.linie.every((q) => drin(q, l.polygon) && l.polygon.every((a, i, r) => abstand(q, a, r[(i + 1) % r.length]) > o.breite / 2)));
+  pruefe(um.length === 1, `${o.id}: liegt nicht ganz in einer Landfläche`);
+}
+
 // Karte von 1882 gegen erhaltene Bauten, vor dem Entzerren gemessen
 const karte = umland.meta.kontrollen.map((k) => weite(k.karte, k.heute) * M), karteMittel = karte.reduce((a, b) => a + b) / karte.length;
 pruefe(karteMittel < 25, `Karte von 1882: im Mittel ${karteMittel.toFixed(1)} m neben erhaltenen Bauten statt unter 25 m`);
@@ -102,6 +108,20 @@ for (const o of umland.objekte) {
     pruefe(g > 4.6, `${o.id} ${i}: ${g.toFixed(1)} m neben der Gleismitte`);
   });
 }
+
+// Kein Einzelbau in einer Häuserzeile
+const zeilen = umland.objekte.filter((o) => o.art === 'dorf').flatMap((o) => o.zeilen.map((linie, i) => [`${o.id} ${i}`, vieleck({ linie, tiefe: umland.meta.haustiefe })]));
+for (const o of umland.objekte.filter((o) => ['bau', 'dorfkirche'].includes(o.art))) for (const [name, p] of zeilen) pruefe(!p.some((q) => drin(q, o.polygon)), `${name}: steht in ${o.id}`);
+
+// Gewässer: Ellbach und Prims münden in die Saar, der Hüttenkanal zweigt von der Prims ab und kehrt zu ihr zurück
+const prims = nach('prims').linien[0], kanal = nach('prims-kanal').linien[0];
+for (const [name, l] of [['Ellbach', nach('baeche').linien[0]], ['Prims', prims]]) pruefe(imWasser(l.at(-1)) && !imWasser(l.at(-2)) && weite(l.at(-1), l.at(-2)) * M < 10, `${name}: letztes Stück muss von der Böschungskante in die Saar führen`);
+for (const l of [prims, kanal]) pruefe(l.slice(2).every((c, i) => (l[i + 1][0] - l[i][0]) * (c[0] - l[i + 1][0]) + (l[i + 1][1] - l[i][1]) * (c[1] - l[i + 1][1]) > 0), 'Prims oder Hüttenkanal: Linie läuft zurück');
+for (const q of [kanal[0], kanal.at(-1)]) pruefe(Math.min(...prims.slice(1).map((b, i) => abstand(q, prims[i], b))) * M < 10, `Hüttenkanal: Ende ${q} liegt nicht an der Prims`);
+
+// Dillinger Hütte: kein Schornstein in einer Halle oder im Weiher, keine Halle im Weiher
+const huette = umland.objekte.filter((o) => o.id.startsWith('huette'));
+for (const a of huette) for (const b of huette) if (a !== b && a.art !== 'teich' && b.art !== 'schlot') pruefe(!a.polygon.some((q) => drin(q, b.polygon)), `${a.id}: steht in ${b.id}`);
 
 // Friedhof: die Kapelle steht darauf, sonst kein Haus und keine Straße. Der Steinrausch war 1882 unbebaut
 const ecken = (o) => (o.art === 'dorf' ? [...o.zeilen.map((linie) => vieleck({ linie, tiefe: umland.meta.haustiefe })), ...o.neben] : ['bau', 'dorfkirche'].includes(o.art) ? [o.polygon] : []);

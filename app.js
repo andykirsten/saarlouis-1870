@@ -10,20 +10,20 @@ const BELEGE = {
   vermutet: ['Vermutet', '#b8402f'],
 };
 const F = Object.fromEntries(Object.entries({
-  wiese: '#848f5f', graben: '#76834f', gras: '#6c7b4c', pflaster: '#a79d8b', sand: '#b5a888', mauer: '#a8977d', weg: '#bfb294',
-  wasser: '#5e8f92', holz: '#4a3324', schiefer: '#5c6470', putz: '#dccfb2', sandstein: '#b7a182', quader: '#c0b395',
-  kamin: '#94705f', dunkel: '#3b342c', nische: '#93805f', stamm: '#5b4632', krone: '#566b3b', haube: '#4d555f', hof: '#a99a78', latten: '#8a745c', tor: '#6f5a45', backstein: '#a0705a', schotter: '#8f887c', flur: '#ffffff',
+  wiese: '#848f5f', graben: '#76834f', gras: '#6c7b4c', pflaster: '#a79d8b', sand: '#b5a888', mauer: '#a3957f', weg: '#bfb294',
+  wasser: '#5e8f92', holz: '#4a3324', traufe: '#6f5f50', schiefer: '#5f6369', putz: '#dccfb2', sandstein: '#b8a78c', quader: '#c2b79e',
+  kamin: '#94705f', dunkel: '#3b342c', nische: '#93805f', stamm: '#5b4632', krone: '#566b3b', haube: '#4d555f', hof: '#a99a78', latten: '#8a745c', tor: '#6f5a45', backstein: '#a0705a', schotter: '#8f887c', schlick: '#7d715a', flur: '#ffffff',
 }).map(([k, v]) => [k, new THREE.Color(v)]));
 const ZIEGEL = ['#7d5244', '#845a4a', '#6f4b3f', '#806254', '#684a40'].map((c) => new THREE.Color(c));
 const PUTZ = ['#ded5c0', '#d3c5a6', '#e2dccd', '#c8bca3', '#d4c4b0'].map((c) => new THREE.Color(c));
 const SOHLE = -5;
 // Oberfläche je Farbe. Kachelmaße in Metern, die Bilder (Poly Haven, CC0) sind auf Helligkeit 0,5 normiert
-const KACHEL = { ziegel: [2.6, 2.6], schiefer: [3, 2.07], putz: [3.2, 3.2], stein: [3, 3], pflaster: [2, 2], gras: [4, 4], acker: [4, 4], weg: [4, 4], wasser: [30, 30], flur: [4, 4], backstein: [1.04, 1], bretter: [1.6, 3.2] };
+const KACHEL = { ziegel: [2.6, 2.6], schiefer: [3, 2.07], putz: [3.2, 3.2], stein: [3, 3], pflaster: [2, 2], gras: [4, 4], acker: [4, 4], weg: [4, 4], wasser: [30, 30], flur: [4, 4], backstein: [1.04, 1], bretter: [1.6, 3.2], quader: [2.4, 2.4] };
 const OBERFLAECHE = new Map([
   ...ZIEGEL.map((c) => [c, 'ziegel']), ...PUTZ.map((c) => [c, 'putz']),
   ...Object.entries({
-    wiese: 'gras', graben: 'gras', gras: 'gras', pflaster: 'pflaster', sand: 'weg', hof: 'weg', weg: 'weg', mauer: 'stein', sandstein: 'stein',
-    quader: 'stein', kamin: 'backstein', backstein: 'backstein', latten: 'bretter', tor: 'bretter', schotter: 'weg', flur: 'flur', schiefer: 'schiefer', haube: 'schiefer', wasser: 'wasser',
+    wiese: 'gras', graben: 'gras', gras: 'gras', pflaster: 'pflaster', sand: 'weg', hof: 'weg', weg: 'weg', mauer: 'stein', sandstein: 'quader',
+    quader: 'quader', kamin: 'backstein', backstein: 'backstein', latten: 'bretter', tor: 'bretter', schotter: 'weg', schlick: 'weg', flur: 'flur', schiefer: 'schiefer', haube: 'schiefer', wasser: 'wasser',
   }).map(([k, name]) => [F[k], name]),
 ]);
 
@@ -101,7 +101,7 @@ function kasten(t, m, u, laenge, breite, y0, y1, farbe) {
 }
 
 // Dach über Viereck q, First parallel zu q0-q1
-function dach(t, q, traufe, first, walm, farbe, giebel) {
+function dach(t, q, traufe, first, walm, farbe, giebel, schlicht) {
   const u = richtung(zwischen(q[0], q[3], 0.5), zwischen(q[1], q[2], 0.5)), v = [-u[1], u[0]], ue = 0.4;
   const [a, b, c, d] = q.map((p, i) => {
     const s = i === 1 || i === 2 ? ue : -ue, w = i > 1 ? ue : -ue;
@@ -115,13 +115,35 @@ function dach(t, q, traufe, first, walm, farbe, giebel) {
   viereck(t, hoch(c, traufe), hoch(d, traufe), hoch(f0, y), hoch(f1, y), farbe);
   dreieck(t, hoch(d, traufe), hoch(a, traufe), hoch(f0, y), walm ? farbe : giebel);
   dreieck(t, hoch(b, traufe), hoch(c, traufe), hoch(f1, y), walm ? farbe : giebel);
+  if (schlicht) return;
+  const brett = (e, ye, g, yg) => viereck(t, hoch(e, ye), hoch(g, yg), hoch(g, yg - 0.18), hoch(e, ye - 0.18), F.traufe);
+  for (const [e, g, s] of [[a, b, 1], [c, d, -1]]) {
+    brett(e, traufe, g, traufe);
+    const auf = (p, w) => [p[0] + v[0] * w * s, p[1] + v[1] * w * s]; // w nach innen: Traufgesims an der Wand, Firstziegel über der Dachfläche
+    viereck(t, hoch(auf(e, ue - 0.3), traufe - 0.06), hoch(auf(g, ue - 0.3), traufe - 0.06), hoch(auf(g, ue), traufe - 0.45), hoch(auf(e, ue), traufe - 0.45), F.quader);
+    viereck(t, hoch(auf(f0, -0.22), y - (0.44 * first) / breite + 0.07), hoch(auf(f1, -0.22), y - (0.44 * first) / breite + 0.07), hoch(f1, y + 0.1), hoch(f0, y + 0.1), farbe);
+  }
+  if (!walm) for (const [e, g] of [[a, f0], [d, f0], [b, f1], [c, f1]]) brett(e, traufe, g, y);
+}
+// Kamin mit Abdeckplatte
+function kamin(t, m, u, laenge, breite, y0, y1) {
+  kasten(t, m, u, laenge, breite, y0, y1, F.kamin);
+  kasten(t, m, u, laenge + 0.22, breite + 0.22, y1, y1 + 0.12, F.quader);
+}
+// Stufe vor jeder gemalten Tür (Achse 1 im Fassadenbild), gleiche Teilung und gleicher Versatz wie in wand()
+function stufen(t, a, b) {
+  const n = Math.max(1, Math.round(weite(a, b) / 3.1)), start = Math.abs(Math.round(a[0] * 7 + a[1] * 13)) % 4, u = richtung(a, b), vor = nachInnen(b, a);
+  for (let k = 0; k < n; k++) if ((start + k) % 4 === 1) {
+    const m = zwischen(a, b, (k + 0.5) / n);
+    kasten(t, [m[0] + vor[0] * 0.2, m[1] + vor[1] * 0.2], u, 1.5, 0.6, 0, 0.17, F.quader);
+  }
 }
 // Gaube: m = Mitte am Boden, u = Trauflinie, vor = Richtung zur Straße
 function gaube(t, m, u, vor, breite, tief, y0, y1, farbe, dachfarbe) {
   const e = (s, q) => [m[0] + u[0] * s + vor[0] * q, m[1] + u[1] * s + vor[1] * q], b = breite / 2, v = tief / 2;
   const q = [e(-b, -v), e(-b, v), e(b, v), e(b, -v)];
   prisma(t, q, y0, y1, farbe, dachfarbe);
-  dach(t, q, y1, breite * 0.35, false, dachfarbe, farbe);
+  dach(t, q, y1, breite * 0.35, false, dachfarbe, farbe, true);
   const f = (s, y) => { const [x, z] = e(s, v + 0.06); return [x, y, z]; };
   viereck(t, f(-b * 0.8, y1 - 1.35), f(b * 0.8, y1 - 1.35), f(b * 0.8, y1), f(-b * 0.8, y1), farbe, [[0.548, 0.51], [0.702, 0.51], [0.702, 0.735], [0.548, 0.735]], 'kaserne');
 }
@@ -140,7 +162,7 @@ function dachaufbauten(t, q, traufe, first, gaubeAlle, kaminAlle, farbe) {
   const n = Math.floor(platz / kaminAlle);
   for (let i = 0; i < n; i++) {
     const s = (rand + ((i + 0.5) * platz) / n) / l;
-    kasten(t, zwischen(zwischen(q[0], q[1], s), zwischen(q[3], q[2], s), 0.5), u, 1.5, 0.8, traufe + first * 0.7, traufe + first + 1.3, F.kamin);
+    kamin(t, zwischen(zwischen(q[0], q[1], s), zwischen(q[3], q[2], s), 0.5), u, 1.5, 0.8, traufe + first * 0.7, traufe + first + 1.3);
   }
 }
 const bogenlinie = (s, breite, fuss, stich) => Array.from({ length: 13 }, (_, i) => {
@@ -200,13 +222,14 @@ const rechteck = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].ma
 const TISCH = rechteck(X0, Y0, X1, Y1);
 
 // fester Startwert (mulberry32), damit die Stadt bei jedem Laden gleich aussieht
-let saat = 1680;
-const zufall = () => {
+const wuerfel = (saat) => () => {
   saat = (saat + 0x6d2b79f5) | 0;
   let t = Math.imul(saat ^ (saat >>> 15), 1 | saat);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
+// `zufall` verteilt Häuser und Bäume. Neue Bilder und Verzierungen nehmen `malzufall`, dann bleibt die Verteilung gleich
+const zufall = wuerfel(1680), malzufall = wuerfel(1870);
 const eins = (liste) => liste[Math.floor(zufall() * liste.length)];
 
 const hauptbauten = [...daten.hauptbauten.map((h) => ({ ort: 'Festungsstadt Saarlouis', ...h })), ...umland.hauptbauten];
@@ -241,17 +264,29 @@ const laengsZuerst = (q) => (weite(q[0], q[1]) >= weite(q[1], q[2]) ? q : [q[1],
 
 const STIL = { // Wand, Dach, Fassadenbild
   sonst: [F.sandstein, F.schiefer, 'kaserne'], preussisch: [F.quader, F.schiefer, 'kaserne'], bahnhof: [F.quader, F.schiefer, 'kaserne'], abtei: [PUTZ[0], F.schiefer, 'fassade'],
-  dorf: [PUTZ[1], ZIEGEL[1], 'fassade'], fabrik: [F.backstein, ZIEGEL[2]], gerberei: [PUTZ[3], ZIEGEL[0]],
+  dorf: [PUTZ[1], ZIEGEL[1], 'fassade'], fabrik: [F.backstein, ZIEGEL[2]], huette: [PUTZ[0], ZIEGEL[2]], gerberei: [PUTZ[3], ZIEGEL[0]],
 };
+const umriss = ({ p, breite }) => [...versatz(p, (-breite * M) / 2), ...versatz(p, (breite * M) / 2).reverse()];
+const VORGRAEBEN = Object.values(objekte).filter((o) => o.art === 'vorgraben').map(umriss);
 const BODEN = { 'land-stadt': F.pflaster, 'land-hornwerk': F.sand, 'land-werth': F.sand };
 const baue = {
-  land(t, { id, p, hoehe = 0 }) { prisma(t, p, SOHLE, hoehe, F.mauer, BODEN[id] ?? F.flur); },
+  land(t, { id, p, hoehe = 0 }) {
+    p.forEach((a, i) => wand(t, a, p[(i + 1) % p.length], SOHLE, hoehe, F.mauer));
+    deckel(t, p, hoehe, BODEN[id] ?? F.flur, VORGRAEBEN.filter((g) => drin(g[0], p)));
+  },
   wasser(t, { p }) { deckel(t, p, SOHLE + 0.2, F.wasser); },
   rinne(t, o) { band(t, o, SOHLE + 0.15, F.wasser); },
-  // shortcut: Vorgraben ist ein Band auf Bodenhöhe statt ausgehoben, bei Nahansichten im Vorfeld ausbauen
-  vorgraben(t, o) { band(t, o, 0.15, F.wasser); },
+  // Aus dem Land ausgeschnitten, mit Erdböschungen. Tiefe und Wasserstand sind vermutet
+  vorgraben(t, { p, breite }) {
+    const b = (breite * M) / 2;
+    profil(t, p, [[-b, 0], [3 - b, -1.8, F.gras], [b - 3, -1.8, F.wasser], [b, 0, F.gras]]);
+  },
   weg(t, o) {
     band(t, o, 0.25, F.weg);
+    for (let i = 1; i < o.p.length; i++) { // Durchlass aus Mauerwerk, wo der Weg den Vorgraben quert
+      const a = o.p[i - 1], b = o.p[i], n = Math.ceil(weite(a, b)), nass = Array.from({ length: n + 1 }, (_, k) => zwischen(a, b, k / n)).filter((q) => VORGRAEBEN.some((g) => drin(q, g)));
+      if (nass.length) kasten(t, zwischen(nass[0], nass.at(-1), 0.5), richtung(a, b), weite(nass[0], nass.at(-1)) + 2, o.breite * M, -1.9, 0.2, F.mauer);
+    }
     if (o.id === 'weg-frankreich') // Chaussee mit Baumreihen wie im Plan
       for (const d of [-7, 7]) reihe(versatz(o.p.slice(6), d, false), 12, (q) => baum(q, 0, 1));
   },
@@ -277,9 +312,14 @@ const baue = {
     heben(t, gelaende(q[0]), () => {
       prisma(t, q, o.unterkante ?? 0, o.hoehe, farbe, deckung, bild && o.geschosse, bild);
       dach(t, q, o.hoehe, first, o.dach === 'walm', deckung, farbe);
+      if (bild && !o.unterkante) q.forEach((a, i) => stufen(t, a, q[(i + 1) % 4]));
       if (o.geschosse > 1 && deckung === F.schiefer) dachaufbauten(t, q, o.hoehe, first, 9, 17, F.schiefer);
       const seiten = [[q[0], q[1]], [q[2], q[3]]];
-      if (o.stil === 'fabrik') for (const [a, b] of seiten) bogenfenster(t, a, b, Math.round(weite(a, b) / 4.5), 1.8, 1.2, Math.min(3.9, o.hoehe - 0.6));
+      if (o.stil === 'huette') { // nach der Lithografie von 1865: großes Bogenfenster in jedem Giebel, Lüfter auf dem First
+        for (const [a, b] of [[q[1], q[2]], [q[3], q[0]]]) bogenfenster(t, a, b, 1, breite * 0.35, 0.3, Math.min(o.hoehe, breite * 0.4));
+        kasten(t, schwerpunkt(q), richtung(q[0], q[1]), weite(q[0], q[1]) * 0.5, 1.8, o.hoehe + first * 0.8, o.hoehe + first + 0.8, F.latten);
+      }
+      if (['fabrik', 'huette'].includes(o.stil)) for (const [a, b] of seiten) bogenfenster(t, a, b, Math.round(weite(a, b) / 4.5), 1.8, 1.2, Math.min(3.9, o.hoehe - 0.6));
       if (o.stil === 'gerberei') for (const [a, b] of seiten) { // Trockenboden mit Lüftungsläden
         const [x, z] = nachInnen(a, b).map((w) => w * -0.1), e = (p, y) => [p[0] + x, y, p[1] + z];
         viereck(t, e(a, o.hoehe * 0.55), e(b, o.hoehe * 0.55), e(b, o.hoehe), e(a, o.hoehe), F.latten);
@@ -293,10 +333,18 @@ const baue = {
   boden(t, { p, loecher = [] }) { deckel(t, p, -0.05, F.flur, loecher.map((l) => l.map(welt))); },
   saar(t, { p, loecher = [], ufer }) {
     deckel(t, p, SOHLE + 0.2, F.wasser, loecher.map((l) => l.map(welt)));
-    for (const l of ufer) profil(t, l.map(welt), [[0, SOHLE + 0.1], [-7.4, -0.05, F.gras], [-9.5, 0.08, F.gras]]);
+    for (const l of ufer) profil(t, l.map(welt), [[0, SOHLE + 0.1], [-1.8, SOHLE + 1.25, F.schlick], [-7.4, -0.05, F.gras], [-9.5, 0.08, F.gras]]);
   },
   teich(t, { p }) { deckel(t, p, 0.12, F.wasser); },
-  bach(t, { linien, breite }) { for (const l of linien) weg(t, l.map(welt), breite * M, 0.1, F.wasser); },
+  bach(t, { linien, breite }) {
+    for (const l of linien.map((l) => l.map(welt))) {
+      const [a, b] = l.slice(-2), muendet = Object.values(objekte).some((o) => o.art === 'saar' && drin(b, o.p));
+      weg(t, muendet ? l.slice(0, -1) : l, breite * M, 0.1, F.wasser);
+      if (!muendet) continue;
+      const v = nachInnen(a, b).map((w) => (w * breite * M) / 2), e = ([x, z], s, y) => [x + v[0] * s, y, z + v[1] * s]; // das letzte Stück läuft die Böschung hinab
+      viereck(t, e(a, -1, 0.1), e(b, -1, SOHLE + 0.3), e(b, 1, SOHLE + 0.3), e(a, 1, 0.1), F.wasser);
+    }
+  },
   strasse(t, { linien, breiten }) { linien.forEach((l, i) => weg(t, l.map(welt), breiten[i], 0.25, F.weg)); },
   bahn(t, { p }) {
     profil(t, p, [[-6.5, 0], [-4.6, 0.7, F.schotter], [4.6, 0.7, F.schotter], [6.5, 0, F.gras]]);
@@ -310,7 +358,8 @@ const baue = {
       s += l;
     }
   },
-  dorf, dorfkirche, torbau, faehre, friedhof, fernorte,
+  dorf, torbau, faehre, friedhof, fernorte,
+  dorfkirche(t, o) { heben(t, Math.max(0, gelaende(welt(o.turm)) - 0.2), () => dorfkirche(t, o)); },
   hoehe(t, o) { huegel(t, (m) => drin(m, o.p)); },
   schlot(t, { p, hoehe }) {
     const r = weite(p[0], p[1]) / 2;
@@ -342,7 +391,7 @@ function einhaus(t, a, b, tiefe) {
     const teil = (s0, s1, bewohnt) => {
       wand(t, pkt(s0, 0), pkt(s1, 0), 0, traufe, farbe, bewohnt && (zwei ? 2 : 1));
       wand(t, pkt(s1, tiefe), pkt(s0, tiefe), 0, traufe, farbe, bewohnt && (zwei ? 2 : 1));
-      if (bewohnt) return;
+      if (bewohnt) return stufen(t, pkt(s0, 0), pkt(s1, 0));
       const m = (s0 + s1) / 2, tor = Math.min(3.1, (s1 - s0) * 0.6), h = Math.min(3.7, traufe - 0.4);
       bogen(t, pkt(m, 0), u, vor.map((w) => w * 0.6), tor + 0.5, h + 0.25, F.quader);
       bogen(t, pkt(m, 0), u, vor, tor, h, F.tor);
@@ -350,7 +399,7 @@ function einhaus(t, a, b, tiefe) {
     if (links || wohn === l) { teil(0, grenze || l, true); if (wohn < l) teil(grenze, l, false); } else { teil(0, grenze, false); teil(grenze, l, true); }
     for (const [c, d] of [[q[1], q[2]], [q[3], q[0]]]) wand(t, c, d, 0, traufe, farbe);
     dach(t, q, traufe, first, false, ziegel, farbe);
-    kasten(t, pkt(links ? wohn * 0.75 : l - wohn * 0.75, tiefe * 0.5), u, 0.9, 0.7, traufe + first * 0.7, traufe + first + 0.9, F.kamin);
+    kamin(t, pkt(links ? wohn * 0.75 : l - wohn * 0.75, tiefe * 0.5), u, 0.9, 0.7, traufe + first * 0.7, traufe + first + 0.9);
   });
 }
 // Straßenfront in Häuser von rund 13,5 m Breite teilen
@@ -368,7 +417,7 @@ function fernorte(t, { zeilen, kirchen }) {
     const v = nachInnen(a, b).map((w) => w * tiefe), q = [a, b, [b[0] + v[0], b[1] + v[1]], [a[0] + v[0], a[1] + v[1]]], farbe = eins(PUTZ), traufe = 4.6 + zufall() * 1.6;
     heben(t, Math.min(...q.map(gelaende)) - 0.2, () => {
       q.forEach((c, i) => wand(t, c, q[(i + 1) % 4], 0, traufe, farbe, i % 2 ? 0 : 2));
-      dach(t, q, traufe, tiefe * 0.5, false, eins(ZIEGEL), farbe);
+      dach(t, q, traufe, tiefe * 0.5, false, eins(ZIEGEL), farbe, true);
     });
   });
   for (const k of kirchen) heben(t, gelaende(welt(k.turm)) - 0.2, () => dorfkirche(t, { ...k, p: k.polygon.map(welt) }));
@@ -463,7 +512,7 @@ function torbau(t, { p, hoehe }) {
     fenster(t, a, b, 3, hoehe - 2.5);
   }
   profil(t, q, [[-0.35, hoehe], [1.3, hoehe + 3.6, F.schiefer]], true); // Mansarddach, abgewalmt
-  dach(t, innen, hoehe + 3.6, 2.2, true, F.schiefer, F.schiefer);
+  dach(t, innen, hoehe + 3.6, 2.2, true, F.schiefer, F.schiefer, true);
 }
 // shortcut: einfacher Kahn, Seil und Anleger fehlen, ergänzen sobald ein Bild der Fähre vorliegt
 function faehre(t, { p }) {
@@ -523,7 +572,8 @@ function haeuser(t, { p }) {
       const farbe = eins(PUTZ), ziegel = zufall() < 0.15 ? F.schiefer : eins(ZIEGEL);
       prisma(t, q, 0, traufe, farbe, ziegel, geschosse);
       dach(t, q, traufe, first, false, ziegel, farbe);
-      kasten(t, pkt(s0 + (s1 - s0) * (0.2 + zufall() * 0.6), tiefe * 0.5), u, 1, 0.7, traufe + first * 0.7, traufe + first + 1.1, F.kamin);
+      kamin(t, pkt(s0 + (s1 - s0) * (0.2 + zufall() * 0.6), tiefe * 0.5), u, 1, 0.7, traufe + first * 0.7, traufe + first + 1.1);
+      for (const i of [0, 2]) stufen(t, q[i], q[i + 1]);
       if (zufall() < 0.45) gaube(t, pkt((s0 + s1) / 2, tiefe * 0.13), u, v.map((w) => -w), 1.5, 2, traufe + first * 0.1, traufe + first * 0.26 + 1.1, farbe, ziegel);
       if (halb > tiefe + 8 && zufall() < 0.6) { // Hinterhaus im Hof
         const h = [pkt(s0 + 1, tiefe), pkt(s0 + 6, tiefe), pkt(s0 + 6, tiefe + 6), pkt(s0 + 1, tiefe + 6)];
@@ -608,21 +658,31 @@ try {
   $('meldung').textContent = 'Dieser Browser stellt kein WebGL bereit, das Modell braucht es zum Zeichnen.';
   throw e;
 }
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Auf langsamen Geräten sinkt die Auflösung während der Bewegung, im Stand gilt wieder die volle
+// shortcut: schaerfeBewegt steigt bis zum Neuladen nicht wieder, ändern falls das jemandem auffällt
+const PUNKTE = Math.min(devicePixelRatio, 2);
+let schaerfe = 1, schaerfeBewegt = 1, takt = 16, zuletzt = 0;
+function aufloesung(s) {
+  if (s === schaerfe) return;
+  schaerfe = s;
+  renderer.setPixelRatio(PUNKTE * s);
+}
+renderer.setPixelRatio(PUNKTE);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false; // nichts bewegt sich, neu berechnet wird nur bei neuem Blickausschnitt
 
 const szene = new THREE.Scene();
-const DUNST = new THREE.Color('#c5d1d8');
+const DUNST = new THREE.Color('#bccddb');
 szene.fog = new THREE.Fog(DUNST, 1000, 8000);
-szene.add(new THREE.HemisphereLight('#cfe0ee', '#8b7f62', 1.7));
-const sonne = new THREE.DirectionalLight('#ffe9c4', 3.4);
-const SONNE = new THREE.Vector3(-520, 640, 420).normalize();
+szene.add(new THREE.HemisphereLight('#cddbea', '#8a7c66', 2.1));
+const sonne = new THREE.DirectionalLight('#ffe6c2', 3.9);
+const SONNE = new THREE.Vector3(-520, 500, 420).normalize(); // Westen, rund 37° hoch: Nachmittag im Sommer
 sonne.castShadow = true;
 sonne.shadow.mapSize.set(4096, 4096);
-Object.assign(sonne.shadow.camera, { near: 100, far: 4000 });
+const SONNENWEG = 3400, SCHATTENTIEFE = 6700;
+Object.assign(sonne.shadow.camera, { near: 100, far: 100 + SCHATTENTIEFE });
 szene.add(sonne, sonne.target);
 // Der Schattenausschnitt folgt dem Blick, sonst wäre er auf mehreren Kilometern zu grob
 let schattenRadius = 0;
@@ -631,11 +691,11 @@ function schattenNach(ziel, abstand) {
   if (schattenRadius && ziel.distanceTo(sonne.target.position) < schattenRadius * 0.2 && Math.abs(r / schattenRadius - 1) < 0.2) return;
   schattenRadius = r;
   sonne.target.position.copy(ziel);
-  sonne.position.copy(ziel).addScaledVector(SONNE, 2200);
+  sonne.position.copy(ziel).addScaledVector(SONNE, SONNENWEG);
   Object.assign(sonne.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
   sonne.shadow.camera.updateProjectionMatrix();
   // normalBias scheidet aus, die Flächen haben keine einheitliche Umlaufrichtung
-  sonne.shadow.bias = -(0.06 + (3 * r) / 4096) / 3900;
+  sonne.shadow.bias = -(0.06 + (3 * r) / 4096) / SCHATTENTIEFE;
   renderer.shadowMap.needsUpdate = true;
 }
 
@@ -694,6 +754,58 @@ const fassade = (laeden) => textur(1024, 1024, (g) => {
     }
   }
 });
+// Dieselben Achsen als flache Formen, je Bauteil eine Farbe: für Höhen und Glanz
+const fassadenform = (laeden, { wand, gewaende, bank, glas, sprosse, laden, tuer }) => (g) => {
+  const feld = (farbe, ...r) => { g.fillStyle = farbe; g.fillRect(...r); };
+  feld(wand, 0, 0, 1024, 1024);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
+    const x = i * 256 + 128, unten = (4 - k) * 256, y = unten - 214, zu = laeden && (i * 7 + k * 5) % 6 === 0;
+    if (k === 0 && i === 1) {
+      feld(gewaende, x - 60, unten - 208, 120, 208); feld(tuer, x - 46, unten - 194, 92, 188);
+      for (const [a, b] of [[-38, -150], [6, -150], [-38, -76], [6, -76]]) feld(sprosse, x + a, unten + b, 32, 62);
+      feld(glas, x - 40, unten - 188, 80, 28); feld(bank, x - 66, unten - 8, 132, 8);
+      continue;
+    }
+    feld(gewaende, x - 57, y - 14, 114, 166); feld(bank, x - 64, y + 146, 128, 12); feld(glas, x - 43, y, 86, 138);
+    for (const a of [-43, -4, 37]) feld(sprosse, x + a, y, a === -4 ? 8 : 6, 138);
+    for (const b of [0, 44, 90, 132]) feld(sprosse, x - 43, y + b, 86, 5);
+    if (laeden) for (const a of zu ? [-43, 1] : [-101, 59]) feld(laden, x + a, y - 2, 42, 142);
+  }
+};
+// Gezeichnete Höhen (Grauwerte) in eine Normalenkarte umrechnen
+function reliefAus(breite, hoehe, staerke, male) {
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  c.width = breite; c.height = hoehe;
+  male(g);
+  const h = g.getImageData(0, 0, breite, hoehe).data, w = (x, y) => h[(((y + hoehe) % hoehe) * breite + ((x + breite) % breite)) * 4];
+  return textur(breite, hoehe, (ziel) => {
+    const bild = ziel.createImageData(breite, hoehe);
+    for (let y = 0; y < hoehe; y++) for (let x = 0; x < breite; x++) {
+      const a = (w(x - 1, y) - w(x + 1, y)) * staerke, b = (w(x, y + 1) - w(x, y - 1)) * staerke, l = 127 / Math.hypot(a, b, 1), i = (y * breite + x) * 4;
+      bild.data[i] = 128 + a * l; bild.data[i + 1] = 128 + b * l; bild.data[i + 2] = 128 + l; bild.data[i + 3] = 255;
+    }
+    ziel.putImageData(bild, 0, 0);
+  }, THREE.NoColorSpace);
+}
+const fassadenrelief = (laeden) => ({
+  normalMap: reliefAus(1024, 1024, 0.02, fassadenform(laeden, { wand: '#808080', gewaende: '#989898', bank: '#b4b4b4', glas: '#303030', sprosse: '#505050', laden: '#a4a4a4', tuer: '#404040' })),
+  roughnessMap: textur(1024, 1024, fassadenform(laeden, { wand: '#00f000', gewaende: '#00e000', bank: '#00d000', glas: '#001800', sprosse: '#00a000', laden: '#00a000', tuer: '#009000' }), THREE.NoColorSpace),
+});
+// Quadermauerwerk: 8 Lagen je 30 cm auf 2,4 m, mittlere Helligkeit wie bei den Kacheln in data/texturen
+const LAGEN = Array.from({ length: 8 }, (_, y) => {
+  const steine = [];
+  for (let x = malzufall() * 90, ende = x + 512; x < ende;) { const b = ende - x < 190 ? ende - x : 95 + malzufall() * 75; steine.push([x, y * 64, b, malzufall()]); x += b; }
+  return steine;
+}).flat();
+const quaderform = (fuge, stein, korn) => (g) => {
+  g.fillStyle = fuge; g.fillRect(0, 0, 512, 512);
+  for (const [x, y, b, w] of LAGEN) for (const d of [0, -512]) { g.fillStyle = stein(w); g.fillRect(x + d + 1.5, y + 1.5, b - 3, 61); }
+  for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${malzufall() < 0.5 ? '90,80,66' : '235,230,220'},${korn})`; g.fillRect(malzufall() * 512, malzufall() * 512, 1 + malzufall() * 5, 1 + malzufall() * 2.5); }
+};
+const QUADER = [
+  textur(512, 512, quaderform('#9c948a', (w) => `rgb(${174 + w * 32},${173 + w * 30},${170 + w * 27})`, 0.1)),
+  reliefAus(512, 512, 0.02, quaderform('#606060', (w) => `rgb(${[0, 1, 2].map(() => 142 + w * 16)})`, 0.07)),
+];
 // Zwei Schienen auf Schwellen, 2,7 m breit und 3,2 m lang
 const gleis = textur(128, 256, (g) => {
   g.fillStyle = '#7f776b'; g.fillRect(0, 0, 128, 256);
@@ -767,20 +879,49 @@ const wellen = textur(256, 256, (g) => {
   g.putImageData(bild, 0, 0);
 }, THREE.NoColorSpace);
 
-// Himmel: Verlauf auf einer Kugel um die Kamera, dient zugleich als Spiegelbild für das Wasser
-const himmel = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({
-  side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false,
-  map: textur(4, 512, (g) => {
-    const v = g.createLinearGradient(0, 0, 0, 512);
-    for (const [s, f] of [[0, '#5f8fbd'], [0.28, '#8db1cd'], [0.43, '#b4c8d3'], [0.495, '#c5d1d8'], [1, '#c5d1d8']]) v.addColorStop(s, f);
-    g.fillStyle = v; g.fillRect(0, 0, 4, 512);
-  }),
+// Drei nahtlose Rauschfelder in Rot, Grün und Blau: Wolken, Flecken und Wolkenschatten
+const rauschen = textur(256, 256, (g) => {
+  const bild = g.createImageData(256, 256), glatt = (t) => t * t * (3 - 2 * t);
+  for (let kanal = 0; kanal < 4; kanal++) for (let n = 4, staerke = 0.5; n <= 64; n *= 2, staerke /= 2) {
+    const gitter = Array.from({ length: n * n }, malzufall);
+    for (let i = 0; i < 65536; i++) {
+      if (kanal === 3) { bild.data[i * 4 + 3] = 255; continue; }
+      const x = ((i % 256) / 256) * n, y = (Math.floor(i / 256) / 256) * n, x0 = Math.floor(x), y0 = Math.floor(y), a = glatt(x - x0), b = glatt(y - y0);
+      const w = (u, v) => gitter[(v % n) * n + (u % n)];
+      bild.data[i * 4 + kanal] += 255 * staerke * ((w(x0, y0) * (1 - a) + w(x0 + 1, y0) * a) * (1 - b) + (w(x0, y0 + 1) * (1 - a) + w(x0 + 1, y0 + 1) * a) * b);
+    }
+  }
+  g.putImageData(bild, 0, 0);
+}, THREE.NoColorSpace);
+rauschen.anisotropy = 1;
+
+// Himmel hinter allem: Verlauf, Schein um die Sonne und eine ebene Wolkendecke. Dient auch als Spiegelbild, dann mit dunklem Boden
+const himmel = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, toneMapped: false,
+  uniforms: { rauschen: { value: rauschen }, sonne: { value: SONNE }, dunst: { value: DUNST }, boden: { value: new THREE.Color('#5d5a48') }, spiegel: { value: 1 } },
+  vertexShader: `varying vec3 vRichtung;
+    void main() { vRichtung = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position.z = gl_Position.w; }`,
+  fragmentShader: `varying vec3 vRichtung; uniform sampler2D rauschen; uniform vec3 sonne, dunst, boden; uniform float spiegel;
+    float dichte(vec2 p) { return texture2D(rauschen, p * 0.05).r * 0.55 + texture2D(rauschen, p * 0.17 + 0.3).g * 0.3 + texture2D(rauschen, p * 0.6).b * 0.15; }
+    void main() {
+      vec3 d = normalize(vRichtung);
+      float hoch = max(d.y, 0.0), nah = max(dot(d, sonne), 0.0);
+      vec3 farbe = mix(mix(dunst, vec3(0.27, 0.47, 0.72), smoothstep(0.0, 0.35, hoch)), vec3(0.09, 0.22, 0.47), smoothstep(0.2, 1.0, hoch));
+      farbe += vec3(1.0, 0.82, 0.58) * (pow(nah, 6.0) * 0.12 + pow(nah, 60.0) * 0.25);
+      vec2 p = d.xz / (hoch + 0.09);
+      float w = dichte(p), licht = clamp(0.62 + (w - dichte(p + sonne.xz * 0.45)) * 4.5, 0.0, 1.0);
+      farbe = mix(farbe, mix(vec3(0.5, 0.56, 0.65), vec3(1.0, 0.98, 0.94), licht), smoothstep(0.5, 0.66, w) * smoothstep(0.015, 0.16, hoch) * 0.9);
+      farbe = mix(farbe, boden, spiegel * smoothstep(0.0, -0.08, d.y));
+      gl_FragColor = vec4(farbe, 1.0);
+      #include <colorspace_fragment>
+    }`,
 }));
-himmel.renderOrder = -1;
+himmel.renderOrder = 2;
 himmel.frustumCulled = false;
 const spiegelwelt = new THREE.Scene();
 spiegelwelt.add(himmel);
 const spiegelbild = new THREE.PMREMGenerator(renderer).fromScene(spiegelwelt).texture;
+himmel.material.uniforms.spiegel.value = 0;
 szene.add(himmel);
 
 const lader = new THREE.TextureLoader();
@@ -792,53 +933,123 @@ const BILDER = Object.fromEntries(await Promise.all(['ziegel', 'schiefer', 'putz
   $('meldung').textContent = 'Die Texturen in data/texturen ließen sich nicht laden.';
   throw e;
 }));
+BILDER.quader = QUADER;
+
+// Höhenbild des ganzen Rahmens von oben, siehe unten. Seine Verkleinerungsstufen sind mittlere Höhen der Umgebung
+const HOEHENMASS = Math.max(RAHMEN[2][0] - RAHMEN[0][0], RAHMEN[2][1] - RAHMEN[0][1]), HOEHENMITTE = zwischen(RAHMEN[0], RAHMEN[2], 0.5), HOEHENPUNKTE = Math.min(4096, renderer.capabilities.maxTextureSize);
+const GEMEINSAM = { rauschen: { value: rauschen }, hoehenbild: { value: null } };
+// Zusatz für alle Oberflächen: Ragt die Umgebung im Mittel über den Punkt hinaus, kommt weniger Himmelslicht an (Höfe, Gassen, Gräben). Dazu Wolkenschatten
+function einbetten(m) {
+  const eigenes = m.onBeforeCompile;
+  m.onBeforeCompile = (sh) => {
+    eigenes(sh);
+    Object.assign(sh.uniforms, GEMEINSAM);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWelt;').replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 weltort = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        weltort = instanceMatrix * weltort;
+      #endif
+      vWelt = (modelMatrix * weltort).xyz;`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWelt; uniform sampler2D rauschen, hoehenbild;
+      vec2 hoehenort() { return vec2(vWelt.x - ${HOEHENMITTE[0].toFixed(1)}, ${HOEHENMITTE[1].toFixed(1)} - vWelt.z) / ${HOEHENMASS.toFixed(1)} + 0.5; }
+      float umgebung(float stufe) { // mittlere Höhe im Umkreis, vier Abtastungen gegen Treppen. Außerhalb des Bildes die eigene Höhe
+        vec2 o = hoehenort(), innen = step(abs(o - 0.5), vec2(0.49)), d = vec2(0.35 * exp2(stufe) / ${HOEHENPUNKTE.toFixed(1)}, 0.0);
+        return mix(vWelt.y, 0.25 * (textureLod(hoehenbild, o + d.xy, stufe).r + textureLod(hoehenbild, o - d.xy, stufe).r + textureLod(hoehenbild, o + d.yx, stufe).r + textureLod(hoehenbild, o - d.yx, stufe).r), innen.x * innen.y);
+      }`).replace('#include <aomap_fragment>', `#include <aomap_fragment>
+      float zu = 0.0;
+      for (float stufe = 1.0; stufe < 4.5; stufe++) zu += clamp((umgebung(stufe) - vWelt.y) / (exp2(stufe) * ${(HOEHENMASS / HOEHENPUNKTE).toFixed(3)}), 0.0, 1.0);
+      float frei = 0.3 + 0.7 * exp(-0.8 * zu), wolken = 1.0 - 0.3 * smoothstep(0.47, 0.62, texture2D(rauschen, vWelt.xz / 5200.0).r * 0.7 + texture2D(rauschen, vWelt.xz / 1300.0).g * 0.3);
+      reflectedLight.indirectDiffuse *= frei; reflectedLight.indirectSpecular *= frei;
+      reflectedLight.directDiffuse *= mix(1.0, frei, 0.25) * wolken; reflectedLight.directSpecular *= wolken;`);
+  };
+  m.customProgramCacheKey = () => eigenes.toString();
+  return m;
+}
 
 const stoff = (mehr) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true, ...mehr });
-// Grobe Helligkeitsschwankung aus derselben Kachel: trägt die Fernwirkung und bricht das Wiederholungsmuster
-const SCHWANKUNG = { gras: 0.75, acker: 0.6, weg: 0.5, pflaster: 0.45, stein: 0.3, putz: 0.25, ziegel: 0.3, schiefer: 0.25 };
+// Grobe Helligkeitsschwankung: trägt die Fernwirkung und bricht das Wiederholungsmuster
+const SCHWANKUNG = { gras: 0.75, acker: 0.6, weg: 0.5, pflaster: 0.45, stein: 0.3, putz: 0.25, ziegel: 0.3, schiefer: 0.25, quader: 0.3 };
 function kachelstoff(name, mehr) {
   const [map, normalMap] = BILDER[name];
   const m = stoff({ map, normalMap, color: new THREE.Color(2, 2, 2), ...mehr });
   m.defines = { SCHWANKUNG: SCHWANKUNG[name].toFixed(2) };
+  if (['gras', 'weg', 'pflaster'].includes(name)) m.defines.EBEN = ''; // helle und dunkle Stellen der Kachel ausgleichen, sonst fällt die Wiederholung auf
   m.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-      diffuseColor.rgb *= max(0.3, 1.0 + SCHWANKUNG * (texture2D(map, vMapUv * 0.091).g + texture2D(map, vMapUv.yx * 0.0173).g - 1.0));`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `vec4 kachel = texture2D(map, vMapUv);
+      #ifdef EBEN
+        kachel.rgb *= 0.5 / textureLod(map, vMapUv, 6.0).rgb;
+      #endif
+      diffuseColor *= kachel;
+      diffuseColor.rgb *= max(0.3, 1.0 + SCHWANKUNG * (texture2D(rauschen, vMapUv * 0.045).r + texture2D(rauschen, vMapUv.yx * 0.0071).g - 1.0));`);
   };
   return m;
 }
-const FASSADEN = { fassade: fassade(true), kaserne: fassade(false), gleis, backstein, bretter };
+const FASSADEN = { fassade: fassade(true), kaserne: fassade(false) }, RELIEFS = { fassade: fassadenrelief(true), kaserne: fassadenrelief(false) };
+// Glas spiegelt den Himmel. Das Umgebungslicht kommt wie bei den übrigen Wänden nur vom HemisphereLight
+function fassadenstoff(name, mehr) {
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, vertexColors: true, map: FASSADEN[name], ...RELIEFS[name], envMap: spiegelbild, envMapIntensity: 2, ...mehr });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', 'vec3 ohneBild = irradiance;\n#include <lights_fragment_maps>\nirradiance = ohneBild;');
+  };
+  return m;
+}
+// Am Ufer trüb und bräunlich, in der Mitte dunkel. Windflecken rauen die Spiegelung auf
+function wasserstoff(mehr) {
+  const m = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, color: '#3c4a45', normalMap: wellen, normalScale: new THREE.Vector2(0.16, 0.16), envMap: spiegelbild, envMapIntensity: 0.65, ...mehr });
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.16, 0.085), 0.85 * smoothstep(0.1, 2.6, umgebung(3.0) - vWelt.y));`)
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0', // zweite, gedrehte Welle gegen das Kachelmuster
+        '(texture2D(normalMap, vNormalMapUv).xyz + texture2D(normalMap, vNormalMapUv.yx * 0.37 + 0.2).xyz) - 1.0'))
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 0.07 + 0.22 * smoothstep(0.4, 0.62, texture2D(rauschen, vWelt.xz / 260.0).g);');
+  };
+  return m;
+}
 // Boden: Farbe aus der Flurkarte, Körnung aus der Graskachel, auf braunen Streifen aus der Ackerkachel
 function flurstoff(mehr) {
-  const m = stoff({ map: BILDER.gras[0], normalMap: BILDER.gras[1], color: new THREE.Color(2, 2, 2), vertexColors: false, ...mehr });
+  const m = stoff({ map: BILDER.gras[0], normalMap: BILDER.gras[1], normalScale: new THREE.Vector2(0.5, 0.5), color: new THREE.Color(2, 2, 2), vertexColors: false, ...mehr });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { flurkarte: { value: flurkarte }, fernflur: { value: fernflur }, acker: { value: BILDER.acker[0] }, ecke: { value: new THREE.Vector2(...RAHMEN[0]) }, mass: { value: new THREE.Vector2(...FLURMASS) } });
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D flurkarte, fernflur, acker; uniform vec2 ecke, mass;').replace('#include <map_fragment>', `
       vec2 ort = vMapUv * ${KACHEL.flur[0].toFixed(1)}, lage = (ort - ecke) / mass, ueber = max(-lage, lage - 1.0) * mass;
       vec3 flur = mix(texture2D(flurkarte, vec2(lage.x, 1.0 - lage.y)).rgb, texture2D(fernflur, vec2(ort.x, -ort.y) / ${FERN.toFixed(1)} + 0.5).rgb, smoothstep(0.0, 60.0, max(ueber.x, ueber.y)));
-      float schwankung = texture2D(map, vMapUv * 0.091).g + texture2D(map, vMapUv.yx * 0.0173).g - 1.0;
-      diffuseColor.rgb *= flur * mix(texture2D(map, vMapUv).rgb, texture2D(acker, vMapUv).rgb, smoothstep(0.0, 0.05, flur.r - flur.g)) * max(0.3, 1.0 + 0.6 * schwankung);`);
+      float schwankung = texture2D(rauschen, vMapUv * 0.045).r + texture2D(rauschen, vMapUv.yx * 0.0071).g - 1.0;
+      vec3 gras = texture2D(map, vMapUv).rgb * 0.5 / textureLod(map, vMapUv, 6.0).rgb;
+      diffuseColor.rgb *= flur * mix(gras, texture2D(acker, vMapUv).rgb, smoothstep(0.0, 0.05, flur.r - flur.g)) * max(0.3, 1.0 + 0.5 * schwankung);`);
   };
   return m;
 }
-const alleStoffe = (mehr) => ({
+const alleStoffe = (mehr) => Object.fromEntries(Object.entries({
   schlicht: stoff(mehr),
-  ...Object.fromEntries(Object.entries(FASSADEN).map(([k, map]) => [k, stoff({ map, ...mehr })])),
+  ...Object.fromEntries(Object.entries({ gleis, backstein, bretter }).map(([k, map]) => [k, stoff({ map, ...mehr })])),
+  ...Object.fromEntries(Object.keys(FASSADEN).map((k) => [k, fassadenstoff(k, mehr)])),
   ...Object.fromEntries(Object.keys(BILDER).map((k) => [k, kachelstoff(k, mehr)])),
   flur: flurstoff(mehr),
-  wasser: new THREE.MeshStandardMaterial({
-    side: THREE.DoubleSide, color: '#46534a', roughness: 0.16, normalMap: wellen, normalScale: new THREE.Vector2(0.16, 0.16), envMap: spiegelbild, envMapIntensity: 0.75, ...mehr,
-  }),
-});
+  wasser: wasserstoff(mehr),
+}).map(([k, m]) => [k, einbetten(m)]));
 const STOFF = alleStoffe(), GEWAEHLT = alleStoffe({ emissive: '#c0341f', emissiveIntensity: 0.4 });
 const BELEGSTOFF = Object.fromEntries(Object.entries(BELEGE)
-  .map(([k, [, farbe]]) => [k, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: farbe })]));
-const [NEUTRAL, NEUTRAL_NASS] = ['#a9a598', '#8199a3'].map((color) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color }));
+  .map(([k, [, farbe]]) => [k, einbetten(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: farbe }))]));
+const [NEUTRAL, NEUTRAL_NASS] = ['#a9a598', '#8199a3'].map((color) => einbetten(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color })));
 
 const hauptVon = {};
 hauptbauten.forEach((h) => h.objekte.forEach((id) => { hauptVon[id] = h; }));
 const netze = [], GELAENDE = ['umgebung', 'hoehe'], v3 = new THREE.Vector3();
+// Große Netze in Kacheln von 4 km teilen, damit nur sichtbare Stücke gezeichnet werden
+function stuecke({ pos, uv, farbe }) {
+  if (pos.length < 90000) return [{ pos, uv, farbe }];
+  const kacheln = {};
+  for (let i = 0; i < pos.length; i += 9) (kacheln[Math.floor(pos[i] / 4000) * 100 + Math.floor(pos[i + 2] / 4000)] ??= []).push(i / 9);
+  const teil = (werte, n, dreiecke) => {
+    const aus = new Float32Array(dreiecke.length * n);
+    dreiecke.forEach((d, j) => { for (let k = 0; k < n; k++) aus[j * n + k] = werte[d * n + k]; });
+    return aus;
+  };
+  return Object.values(kacheln).map((d) => ({ pos: teil(pos, 9, d), uv: teil(uv, 6, d), farbe: teil(farbe, 9, d) }));
+}
 function insBild(t, o) {
-  for (const [art, { pos, uv, farbe }] of Object.entries(t)) {
+  for (const [art, { pos, uv, farbe }] of Object.entries(t).flatMap(([k, topf]) => stuecke(topf).map((n) => [k, n]))) {
     if (!pos.length) continue;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -846,15 +1057,18 @@ function insBild(t, o) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
     g.computeVertexNormals();
     if (art === 'flur' && GELAENDE.includes(o.art)) { // weiche Hänge. Die Dreiecke liegen mit der Rückseite nach oben, daher -1
-      const a = g.attributes.position, n = g.attributes.normal, d = relief.schritt;
+      const a = g.attributes.position, n = g.attributes.normal, d = relief.schritt, fertig = new Map(); // jeder Punkt gehört zu rund sechs Dreiecken
       for (let i = 0; i < a.count; i++) {
-        const x = a.getX(i), z = a.getZ(i);
-        n.setXYZ(i, ...v3.set((gelaende([x + d, z]) - gelaende([x - d, z])) / (2 * d), -1, (gelaende([x, z + d]) - gelaende([x, z - d])) / (2 * d)).normalize());
+        const x = a.getX(i), z = a.getZ(i), ort = x * 1e5 + z;
+        if (!fertig.has(ort)) fertig.set(ort, v3.set((gelaende([x + d, z]) - gelaende([x - d, z])) / (2 * d), -1, (gelaende([x, z + d]) - gelaende([x, z - d])) / (2 * d)).normalize().toArray());
+        n.setXYZ(i, ...fertig.get(ort));
       }
     }
     const netz = new THREE.Mesh(g, STOFF[art]);
-    netz.castShadow = netz.receiveShadow = true;
+    netz.receiveShadow = true;
+    netz.castShadow = !GELAENDE.includes(o.art); // die Hänge sind flacher als der Sonnenstand
     netz.userData = { o, stoff: art };
+    if (art === 'flur') netz.renderOrder = 1; // der teuerste Shader zuletzt, dann entfällt Verdecktes
     szene.add(netz);
     netze.push(netz);
   }
@@ -870,16 +1084,37 @@ for (const o of Object.values(objekte)) {
   huegel(t, (m) => !RUECKEN.some((o) => drin(m, o.p)));
   insBild(t, { art: 'umgebung' });
 }
+{ // Höhenbild: einmal von oben zeichnen, das Rot ist die Höhe in Metern
+  const h = HOEHENMASS / 2, oben = new THREE.OrthographicCamera(-h, h, h, -h, 1, 2000);
+  oben.position.set(HOEHENMITTE[0], 1000, HOEHENMITTE[1]);
+  oben.up.set(0, 0, -1);
+  oben.lookAt(HOEHENMITTE[0], 0, HOEHENMITTE[1]);
+  const bild = new THREE.WebGLRenderTarget(HOEHENPUNKTE, HOEHENPUNKTE, { type: THREE.HalfFloatType, format: THREE.RedFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  szene.overrideMaterial = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    vertexShader: 'varying float hoehe; void main() { hoehe = (modelMatrix * vec4(position, 1.0)).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float hoehe; void main() { gl_FragColor = vec4(hoehe, 0.0, 0.0, 1.0); }',
+  });
+  himmel.visible = false;
+  renderer.setRenderTarget(bild);
+  renderer.render(szene, oben);
+  renderer.setRenderTarget(null);
+  himmel.visible = true;
+  szene.overrideMaterial = null;
+  bild.depthTexture?.dispose();
+  GEMEINSAM.hoehenbild.value = bild.texture;
+}
 
 const lage = new THREE.Matrix4(), farbton = new THREE.Color();
 // Blattwerk: linke Bildhälfte dicht (Kern), rechte Hälfte Büschel mit Lücken
-const blattwerk = textur(256, 128, (g) => {
+const blattwerk = textur(512, 256, (g) => {
+  g.scale(2, 2);
   g.fillStyle = '#5c5c5c'; g.fillRect(0, 0, 128, 128);
-  for (let i = 0; i < 1100; i++) {
-    const w = zufall() * 6.28, r = zufall() * (38 + 20 * Math.sin(w * 5)), dicht = i % 3 === 0, v = 95 + Math.floor(zufall() * 160);
+  for (const [anzahl, wurf, lang, breit] of [[1100, zufall, 3.6, 1.9], [2600, malzufall, 3, 1.5]]) for (let i = 0; i < anzahl; i++) {
+    const w = wurf() * 6.28, r = wurf() * (38 + 20 * Math.sin(w * 5)), dicht = i % 3 === 0, v = 95 + Math.floor(wurf() * 160);
     g.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.9)})`;
     g.beginPath();
-    g.ellipse(dicht ? zufall() * 122 + 3 : 192 + Math.cos(w) * r, dicht ? zufall() * 128 : 64 + Math.sin(w) * r, 5, 2.6, zufall() * 3.14, 0, 6.29);
+    g.ellipse(dicht ? wurf() * 122 + 3 : 192 + Math.cos(w) * r, dicht ? wurf() * 128 : 64 + Math.sin(w) * r, lang, breit, wurf() * 3.14, 0, 6.29);
     g.fill();
   }
 });
@@ -902,11 +1137,26 @@ const laubwerk = (kugeln, bueschel, groesser) => {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   return g;
 };
-const laubstoff = new THREE.MeshLambertMaterial({ map: blattwerk, alphaTest: 0.4, side: THREE.DoubleSide, color: new THREE.Color(2.4, 2.4, 2.4) });
-laubstoff.onBeforeCompile = (sh) => { // Normalen zeigen aus der Krone, auch auf den Rückseiten der Büschel
+const laubstoff = new THREE.MeshLambertMaterial({ map: blattwerk, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, color: new THREE.Color(2.4, 2.4, 2.4) });
+laubstoff.onBeforeCompile = (sh) => {
+  // Jede Krone bekommt aus ihrem Standort eine eigene Form: schlank bis breit, mit Beulen. Unten und innen ist sie dunkler
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vKrone;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    vKrone = transformed.y;
+    #ifdef USE_INSTANCING
+      vec2 wurf = fract(sin(instanceMatrix[3].xz * vec2(0.1299, 0.7823)) * 437.585);
+      vec3 weg = normalize(transformed + 0.001);
+      transformed *= vec3(1.17 - 0.34 * wurf.x, 0.82 + 0.45 * wurf.x, 1.17 - 0.34 * wurf.x);
+      transformed *= 1.0 + 0.15 * sin(dot(weg, vec3(3.1, 4.3, 2.7)) * 1.6 + wurf.x * 40.0) + 0.1 * sin(dot(weg.zxy, vec3(5.2, 3.7, 4.9)) + wurf.y * 40.0);
+    #endif`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vKrone;').replace('#include <map_fragment>', `#include <map_fragment>
+    diffuseColor.rgb *= mix(0.5, 1.15, smoothstep(-2.6, 2.8, vKrone)) * (vMapUv.x < 0.5 ? 0.78 : 1.0);`);
+  // Normalen zeigen aus der Krone, auch auf den Rückseiten der Büschel
   sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
 };
-function pflanze(liste, laub) {
+einbetten(laubstoff);
+// Ab GROB sind Kronen keine 10 Bildpunkte mehr breit, dann genügt die Form `fern` ohne Stamm
+const haine = [], GROB = 800;
+function pflanze(liste, laub, fern) {
   const krone = new THREE.InstancedMesh(laub, laubstoff, liste.length), stamm = new THREE.InstancedMesh(STAMM, STAMMSTOFF, liste.length);
   liste.forEach(([x, y, z, s], i) => {
     stamm.setMatrixAt(i, lage.makeScale(s, s, s).setPosition(x, y + 2 * s, z));
@@ -915,20 +1165,31 @@ function pflanze(liste, laub) {
   });
   for (const n of [krone, stamm]) { n.castShadow = true; szene.add(n); }
   stamm.receiveShadow = true;
+  if (!fern) return;
+  const grob = new THREE.InstancedMesh(fern, laubstoff, liste.length);
+  Object.assign(grob, { instanceMatrix: krone.instanceMatrix, instanceColor: krone.instanceColor, castShadow: true });
+  krone.computeBoundingSphere();
+  szene.add(grob);
+  haine.push({ nah: [krone, stamm], grob, kugel: krone.boundingSphere });
 }
 const STAMM = new THREE.CylinderGeometry(0.2, 0.32, 4, 5, 1, true), STAMMSTOFF = new THREE.MeshLambertMaterial({ color: F.stamm });
 pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 1.4]], 70, 1));
 { // Umland: einfachere Kronen, in Blöcken von 1100 m, damit nur sichtbare gezeichnet werden
-  const bloecke = {}, laub = laubwerk([[0, 0, 0, 2.1], [0.7, 1, 0.4, 1.4]], 26, 1.25);
+  const bloecke = {}, laub = laubwerk([[0, 0, 0, 2.1], [0.7, 1, 0.4, 1.4]], 26, 1.25), fern = laubwerk([[0, 0.3, 0, 2.9]], 0, 1);
   for (const [px, py, s] of umland.baeume) {
     const p = welt([px, py]);
     (bloecke[p.map((w) => Math.floor(w / 1100))] ??= []).push([p[0], gelaende(p), p[1], s * (0.8 + zufall() * 0.4)]);
   }
-  for (const liste of Object.values(bloecke)) pflanze(liste, laub);
+  for (const liste of Object.values(bloecke)) pflanze(liste, laub, fern);
 }
 
 { // Wald jenseits des Rahmens: eine grobe Krone je 40 m, wo die Fernflur Waldfarbe zeigt. Weiter weg genügt die Farbe
   const n = FERN / 40, c = document.createElement('canvas'), bloecke = {}, laub = laubwerk([[0, 0, 0, 1]], 0, 1), stoff = new THREE.MeshLambertMaterial();
+  stoff.onBeforeCompile = (sh) => { // einzelne Wipfel auf den groben Kronen
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb *= 0.35 + 1.3 * texture2D(rauschen, vWelt.xz / 90.0).b;`);
+  };
+  einbetten(stoff);
   c.width = c.height = n;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.imageSmoothingQuality = 'high';
@@ -950,14 +1211,32 @@ pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 
   }
 }
 
+{ // Rauchfahnen, wo ein Schornstein `rauch` trägt. Sie stehen still und treiben mit Westwind nach Osten
+  const ort = [], farbe = [], groesse = [];
+  for (const { p, hoehe } of Object.values(objekte).filter((o) => o.rauch)) for (let i = 0; i < 60; i++) {
+    const [x, z] = schwerpunkt(p), s = (i / 59) ** 1.6, weit = s * 230, r = () => (malzufall() - 0.5) * 14 * s;
+    ort.push(x + SUEDEN[1] * weit + r(), hoehe + 1.5 + 62 * s ** 0.6 + r(), z - SUEDEN[0] * weit + r());
+    farbe.push(...[0.05, 0.047, 0.043].map((w) => w + 0.3 * s), 0.6 * (1 - s)); // wird mit dem Abstand dünner und heller
+    groesse.push(4 + 44 * s);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, werte, n] of [['position', ort, 3], ['color', farbe, 4], ['groesse', groesse, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(werte, n));
+  const stoff = new THREE.PointsMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+  stoff.onBeforeCompile = (s) => { // Durchmesser in Metern, weicher Rand
+    s.vertexShader = s.vertexShader.replace('void main() {', 'attribute float groesse;\nvoid main() {').replace('gl_PointSize = size;', 'gl_PointSize = size * groesse * projectionMatrix[1][1];');
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(0.1, 0.5, length(gl_PointCoord - 0.5));');
+  };
+  szene.add(new THREE.Points(g, stoff));
+}
+
 // ---------- Bedienung ----------
 
 const kamera = new THREE.PerspectiveCamera(38, 1, 8, 20000);
 const steuerung = new OrbitControls(kamera, leinwand);
-Object.assign(steuerung, { enableDamping: true, dampingFactor: 0.09, minDistance: 18, maxDistance: 4500, keyPanSpeed: 30, screenSpacePanning: false, zoomToCursor: true });
+Object.assign(steuerung, { enableDamping: true, dampingFactor: 0.09, minDistance: 18, maxDistance: 7000, keyPanSpeed: 30, screenSpacePanning: false, zoomToCursor: true });
 steuerung.listenToKeyEvents(leinwand);
 const blickauf = (ziel, von, hoehe) => ({ blick: new THREE.Vector3(...hoch(welt(ziel), 0)), ort: new THREE.Vector3(...hoch(welt(von), hoehe)) });
-const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([7000, 300], [6700, 14900], 2850);
+const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([3500, 9000], [3000, 30500], 4700);
 
 let schmutzig = true, flug = null, gewaehlt = null;
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
@@ -976,7 +1255,7 @@ const marken = hauptbauten.map((h, i) => {
   b.textContent = i + 1;
   const punkt = new THREE.Vector3(h.mitte.x, kiste.max.y + 5, h.mitte.z);
   if (h.id === 'h-wall') punkt.set(...hoch(welt([6227, 1760]), 12)); // Mitte der Stadt wäre irreführend
-  if (h.marke) h.mitte.copy(punkt.set(...hoch(welt(h.marke), 14 + gelaende(welt(h.marke))))).setY(0);
+  if (h.marke) h.mitte.copy(punkt.set(...hoch(welt(h.marke), (h.markenhoehe ?? 14) + gelaende(welt(h.marke))))).setY(0);
   h.marke = punkt;
   return { h, b, punkt };
 });
@@ -1001,7 +1280,7 @@ for (const [text, farbe] of Object.values(BELEGE)) {
 }
 $('belege').appendChild(document.createElement('li')).textContent = 'Die Farbe gilt für Lage und Grundriss, bei Wohnblöcken und Dörfern für die Häuserzeilen. Höhen sind meist aus Neuf-Brisach übertragen oder aus Fotos geschätzt.';
 
-const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'saar', 'strasse', 'bach', 'teich', 'bahn', 'friedhof'];
+const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'bahn', 'friedhof']; // Saar, Bäche und Straßen verdeckt die Karte selbst, außerhalb bleiben sie sichtbar
 function faerbe() {
   const beleg = $('mit-beleg').checked, plan = $('mit-plan').checked;
   for (const n of netze) {
@@ -1065,7 +1344,7 @@ function legeAus(datei, x0, y0, x1, y1, teile, hoehe) {
   return n;
 }
 $('mit-plan').addEventListener('change', () => {
-  planflaechen ??= [legeAus('plan-1767', X0, Y0, X1, Y1, [1, 1], 0.2), legeAus('karte-1882', RX0, RY0, RX1, RY1, [175, 178], 0.05)];
+  planflaechen ??= [legeAus('plan-1767', X0, Y0, X1, Y1, [1, 1], 0.7), legeAus('karte-1882', RX0, RY0, RX1, RY1, [175, 178], 0.5)];
   for (const n of planflaechen) n.visible = $('mit-plan').checked;
   faerbe();
 });
@@ -1101,9 +1380,49 @@ new ResizeObserver(() => {
 kamera.position.copy(START.ort);
 steuerung.target.copy(START.blick);
 faerbe();
-const GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(RAHMEN[0], 0)), new THREE.Vector3(...hoch(RAHMEN[2], 0)));
+// Standbild: Ruht die Kamera, werden STUFEN Bilder mit leicht versetzter Sonne und Kamera gemittelt. Das glättet Schatten, Laub und Kanten
+const STUFEN = 32, vollbild = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false, uniforms: { bild: { value: null }, anteil: { value: 1 } },
+  vertexShader: 'varying vec2 vOrt; void main() { vOrt = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: 'varying vec2 vOrt; uniform sampler2D bild; uniform float anteil; void main() { gl_FragColor = vec4(texture2D(bild, vOrt).rgb, anteil); }',
+}));
+vollbild.frustumCulled = false;
+const vollbildszene = new THREE.Scene().add(vollbild);
+let stufe = 0, kopie, mittel;
+function male(bild, anteil, ziel) {
+  Object.assign(vollbild.material.uniforms, { bild: { value: bild }, anteil: { value: anteil } });
+  renderer.autoClear = false;
+  renderer.setRenderTarget(ziel);
+  renderer.render(vollbildszene, kamera);
+  renderer.setRenderTarget(null);
+  renderer.autoClear = true;
+}
+function verfeinere() {
+  const { width: b, height: h } = leinwand;
+  if (kopie?.image.width !== b || kopie.image.height !== h) {
+    kopie?.dispose(); mittel?.dispose();
+    kopie = new THREE.FramebufferTexture(b, h);
+    mittel = new THREE.WebGLRenderTarget(b, h, { type: THREE.HalfFloatType, depthBuffer: false });
+  }
+  const { x, z } = sonne.position, w = stufe * 2.4, r = SONNENWEG * 0.012 * Math.sqrt(stufe / STUFEN), versetzt = (k) => ((stufe * k + 0.5) % 1) - 0.5; // Stufe 0 ist das Bild aus der Bewegung
+  sonne.position.x += Math.cos(w) * r;
+  sonne.position.z += Math.sin(w) * r;
+  kamera.setViewOffset(b, h, versetzt(0.7549), versetzt(0.5698), b, h);
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(szene, kamera);
+  sonne.position.x = x;
+  sonne.position.z = z;
+  kamera.clearViewOffset();
+  renderer.copyFramebufferToTexture(kopie);
+  male(kopie, 1 / ++stufe, mittel);
+  male(mittel.texture, 1, null);
+}
+
+const [ECKE0, , ECKE1] = rechteck(...umland.meta.blick), GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(ECKE0, 0)), new THREE.Vector3(...hoch(ECKE1, 0)));
 const v = new THREE.Vector3(), HOEHE_MIN = 13;
 renderer.setAnimationLoop((jetzt) => {
+  const dauer = jetzt - zuletzt;
+  zuletzt = jetzt;
   if (flug) {
     const s = flug.dauer ? Math.min(1, Math.max(0, (jetzt - flug.t0) / flug.dauer)) : 1, w = s * s * (3 - 2 * s);
     steuerung.target.lerpVectors(flug.b0, flug.blick, w);
@@ -1120,14 +1439,27 @@ renderer.setAnimationLoop((jetzt) => {
     kamera.position.y = boden;
     kamera.lookAt(steuerung.target);
   }
-  if (!bewegt && !schmutzig) return; // nur zeichnen, wenn sich etwas ändert
+  if (!bewegt && !schmutzig) { // nur zeichnen, wenn sich etwas ändert, danach das Standbild verfeinern
+    if (stufe === STUFEN) return;
+    aufloesung(1);
+    return verfeinere();
+  }
+  if (bewegt) {
+    if (dauer < 250) takt += (Math.min(dauer, 50) - takt) * 0.1; // gedeckelt, damit ein einzelner Hänger nicht zählt
+    if (takt > 24 && schaerfeBewegt > 0.5) { schaerfeBewegt -= 0.25; takt = 16; }
+    aufloesung(schaerfeBewegt);
+  }
   schmutzig = false;
+  if (stufe) renderer.shadowMap.needsUpdate = true; // die Schatten der letzten Stufe sind versetzt
+  stufe = 0;
   const abstand = kamera.position.distanceTo(steuerung.target);
   kamera.near = Math.max(0.5, abstand * 0.03); // wandert mit, sonst flimmern Wege auf den Wiesen
   kamera.updateProjectionMatrix();
   Object.assign(szene.fog, { near: abstand * 0.9 + 700, far: abstand * 0.9 + 12500 });
-  himmel.position.copy(kamera.position);
-  himmel.scale.setScalar(9000);
+  for (const { nah, grob, kugel } of haine) {
+    grob.visible = kamera.position.distanceTo(kugel.center) - kugel.radius > GROB;
+    for (const n of nah) n.visible = !grob.visible;
+  }
   schattenNach(steuerung.target, abstand);
   renderer.render(szene, kamera);
   const { clientWidth: b, clientHeight: h } = leinwand;

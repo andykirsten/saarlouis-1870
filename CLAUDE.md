@@ -24,20 +24,26 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 **Koordinaten.** Alle Daten außer `hoehen.json` stehen in Pixeln des Originalscans von 1767 (x rechts, y unten), auch das Umland, dort auch negativ. `welt()` rechnet mit `meta.m_pro_px` in Meter `[x, z]` um. Höhe 0 ist der ebene Talboden, die Grabensohle liegt bei `SOHLE`. Im Umland hebt `gelaende(p)` auf die Hügel aus `hoehen.json` (Raster 100 m, ±14 km um die Tischmitte, 0 = 182 m NN, Talboden bis 190,5 m eben).
 
 **Daten.**
-- `stadt.json`: Festungsstadt innerhalb von `meta.tisch`. `umland.json`: alles außerhalb bis `meta.rahmen`, dazu `flur`, `pfade` und `baeume`. An der Tischkante muss das Wasser beider Dateien zusammenpassen (Naht-Prüfung).
+- `stadt.json`: Festungsstadt innerhalb von `meta.tisch`. `umland.json`: alles außerhalb, dazu `flur`, `pfade` und `baeume`. `meta.rahmen` ist der Ausschnitt von `karte-1882.jpg` mit feinem Boden, `meta.blick` der größere Bereich, in dem sich die Kamera zentrieren lässt und Objekte stehen dürfen. An der Tischkante muss das Wasser beider Dateien zusammenpassen (Naht-Prüfung).
 - `objekte[]`: Geometrie mit `id`, `art`, `beleg` und je nach `art` weiteren Feldern. Polygone laufen im Uhrzeigersinn. `front` zählt die ersten Punkte, die einen Wall tragen, der Rest ist offene Kehle. Die Häuser einer Zeile (`zeilen`) stehen auf der Seite von `nachInnen(a, b)`, auf der Karte also rechts der Laufrichtung. Der `hinweis` in `umland.json` sagt „links“, das gilt nur bei y nach oben.
 - `hauptbauten[]`: Einträge in Liste und Infotafel. Sie verweisen über `objekte` auf Objekt-ids und über `quellen` auf das Quellenverzeichnis.
 - `fernflur.jpg`: Bodenfarben außerhalb von `meta.rahmen`, ±14 km um die Tischmitte (`FERN` in `app.js`). Innerhalb malt `flurkarte` die Farben aus `flur`. Grobe Baumkronen entstehen in `app.js`, wo das Bild Waldfarbe zeigt.
-- Drei Arten tragen Besonderheiten: `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt alle Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
+- Vier Arten tragen Besonderheiten: `bach` lässt das letzte Linienstück die Böschung hinablaufen, wenn es in der Saar endet, `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt Dillingen (ohne die Hütte, die aus eigenen `bau`, `schlot` und `teich` besteht) und die übrigen Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
 - `umland.json` hat Zeilen mit bis zu 237.000 Zeichen: per Skript auswerten, nicht ganz einlesen.
 
-**Von der Art zur Geometrie.** `baue[art](t, o)` schreibt Dreiecke in den Topf `t`, getrennt nach Oberfläche. `insBild()` macht daraus je Oberfläche ein Netz. Die Oberfläche ergibt sich in `OBERFLAECHE` aus der **Identität** des Farbobjekts: Konstanten aus `F`, `ZIEGEL` und `PUTZ` übergeben, ein neues `THREE.Color` landet ohne Textur in `schlicht`.
+**Von der Art zur Geometrie.** `baue[art](t, o)` schreibt Dreiecke in den Topf `t`, getrennt nach Oberfläche. `insBild()` macht daraus je Oberfläche ein Netz. Die Oberfläche ergibt sich in `OBERFLAECHE` aus der **Identität** des Farbobjekts: Konstanten aus `F`, `ZIEGEL` und `PUTZ` übergeben, ein neues `THREE.Color` landet ohne Textur in `schlicht`. Netze ab 10.000 Dreiecken teilt `stuecke()` in Kacheln von 4 km.
+
+**Licht und Oberflächen.** Jeder Stoff läuft durch `einbetten()`. Das ergänzt Wolkenschatten und die Umgebungsverdeckung aus dem Höhenbild, einer Draufsicht des Kartenrahmens, die nach dem Bau der Netze einmal gezeichnet wird. Im Shader stehen dann `vWelt`, `rauschen` und `umgebung(stufe)` bereit (mittlere Höhe im Umkreis von rund 2^stufe Metern). Bäume sind instanziert, ihre Form entsteht im Shader aus dem Standort. Umlandbäume wechseln ab `GROB` Metern zu einer einfachen Krone.
+
+**Rauch.** Ein `schlot` mit `rauch: true` bekommt eine stehende Rauchfahne. Sie liegt nicht in `netze`, ist also weder anklickbar noch eingefärbt.
 
 **Neue `art`:** Eintrag in `baue`, dazu je nach Fall `OHNE_PLAN` und die Ausnahmen in `faerbe()`, die Listen in `check.mjs` (Rahmen, Kollisionen) und `FARBEN` in `overlay.py`.
 
-**Zufall.** `zufall()` hat einen festen Startwert, und die Reihenfolge der Aufrufe zählt. Ein eingefügtes Objekt oder ein zusätzlicher Aufruf kann alle danach erzeugten Häuser, Bäume und Äcker verändern.
+**Zufall.** `zufall()` hat einen festen Startwert, und die Reihenfolge der Aufrufe zählt. Ein eingefügtes Objekt oder ein zusätzlicher Aufruf kann alle danach erzeugten Häuser, Bäume und Äcker verändern. Gezeichnete Bilder und Verzierungen nehmen deshalb `malzufall()`.
 
-**Zeichnen nur bei Bedarf.** Nach jeder sichtbaren Änderung `schmutzig = true` setzen, bei geänderten Schattenwerfern auch `renderer.shadowMap.needsUpdate = true`.
+**Zeichnen nur bei Bedarf.** Nach jeder sichtbaren Änderung `schmutzig = true` setzen, bei geänderten Schattenwerfern auch `renderer.shadowMap.needsUpdate = true`. Ruht die Kamera, mittelt `verfeinere()` noch `STUFEN` leicht versetzte Bilder zum Standbild, danach steht die Grafik still. Dauerhafte Bewegung in der Szene würde beides aushebeln.
+
+**Leistung.** Richtwert auf einer integrierten Grafik: unter 12 ms je Bild, unter 16 ms mit neuen Schatten, unter 2 s Ladezeit. Mit `EXT_disjoint_timer_query_webgl2` unter Dauerlast und bei sichtbarem Fenster messen, sonst verfälschen Takt und Drosselung das Ergebnis.
 
 ## Regeln für Inhalte
 
