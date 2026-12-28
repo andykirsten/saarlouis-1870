@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './three/OrbitControls.js';
+import { weite, zwischen, schwerpunkt, richtung, nachInnen, drin, versatz, fusspunkt, wuerfel } from './geometrie.js';
+import { belebe, stelle, ort } from './leben.js';
 
 const $ = (id) => document.getElementById(id);
 const BELEGE = {
@@ -48,11 +50,6 @@ function viereck(t, a, b, c, d, farbe, uv, bild) {
   dreieck(t, a, c, d, farbe, uv && [uv[0], uv[2], uv[3]], bild);
 }
 const hoch = ([x, z], y) => [x, y, z];
-const weite = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
-const zwischen = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-const schwerpunkt = (p) => p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length], [0, 0]);
-const richtung = (a, b) => { const l = weite(a, b); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-const nachInnen = (a, b) => { const [x, z] = richtung(a, b); return [-z, x]; };
 
 function deckel(t, polygon, y, farbe, loecher = []) {
   const flach = [polygon, ...loecher].flat(), vec = (r) => r.map((p) => new THREE.Vector2(...p));
@@ -68,17 +65,6 @@ function prisma(t, polygon, y0, y1, seite, oben, geschosse, bild) {
   deckel(t, polygon, y1, oben);
 }
 
-// Linie um d Meter nach innen versetzen, Ecken auf Gehrung
-function versatz(linie, d, zu) {
-  const n = linie.length;
-  return linie.map((p, i) => {
-    const vor = zu || i > 0 ? nachInnen(linie[(i - 1 + n) % n], p) : null;
-    const nach = zu || i < n - 1 ? nachInnen(p, linie[(i + 1) % n]) : null;
-    const a = vor ?? nach, b = nach ?? vor;
-    const k = d / Math.max(0.35, 1 + a[0] * b[0] + a[1] * b[1]);
-    return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k];
-  });
-}
 // Querschnitt [[Abstand nach innen, Höhe, Farbe], …] an einer Linie entlangziehen, Höhen gelten über dem Gelände
 function profil(t, linie, stufen, zu) {
   const ringe = stufen.map(([d]) => versatz(linie, d, zu)), auf = (p, y) => hoch(p, y + gelaende(p));
@@ -209,7 +195,7 @@ function bogenfenster(t, a, b, n, breite, sockel, hoehe) {
 
 // ---------- Stadt ----------
 
-const [daten, umland, relief, gegenwart] = await Promise.all(['stadt', 'umland', 'hoehen', 'gegenwart'].map(async (name) => {
+const [daten, umland, relief, gegenwart, lebensdaten] = await Promise.all(['stadt', 'umland', 'hoehen', 'gegenwart', 'leben'].map(async (name) => {
   const r = await fetch(`data/${name}.json`);
   if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
   return r.json();
@@ -221,13 +207,6 @@ const welt = ([x, y]) => [(x - (X0 + X1) / 2) * M, (y - (Y0 + Y1) / 2) * M];
 const rechteck = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(welt);
 const TISCH = rechteck(X0, Y0, X1, Y1);
 
-// fester Startwert (mulberry32), damit die Stadt bei jedem Laden gleich aussieht
-const wuerfel = (saat) => () => {
-  saat = (saat + 0x6d2b79f5) | 0;
-  let t = Math.imul(saat ^ (saat >>> 15), 1 | saat);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
 // `zufall` verteilt Häuser und Bäume. Neue Bilder und Verzierungen nehmen `malzufall`, dann bleibt die Verteilung gleich
 const zufall = wuerfel(1680), malzufall = wuerfel(1870);
 const eins = (liste) => liste[Math.floor(zufall() * liste.length)];
@@ -251,10 +230,6 @@ const bauten = daten.objekte.filter((o) => o.art === 'bau' || o.art === 'kirche'
 const baeume = [];
 const baum = (p, y, groesse) => baeume.push([p[0] + zufall() - 0.5, y, p[1] + zufall() - 0.5, groesse * (0.85 + zufall() * 0.3)]);
 
-const drin = ([x, z], p) => p.reduce((innen, [ax, az], i) => {
-  const [bx, bz] = p[(i + 1) % p.length];
-  return (az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !innen : innen;
-}, false);
 const verbaut = (q) => {
   const m = schwerpunkt(q);
   return [m, ...q.map((p) => zwischen(p, m, 0.15))].some((p) => bauten.some((b) => drin(p, b.p)));
@@ -671,7 +646,7 @@ renderer.setPixelRatio(PUNKTE);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.92;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.autoUpdate = false; // nichts bewegt sich, neu berechnet wird nur bei neuem Blickausschnitt
+renderer.shadowMap.autoUpdate = false; // Gebäude bewegen sich nicht, neu berechnet wird nur bei neuem Blickausschnitt. Figuren haben eigene Schatten
 
 const szene = new THREE.Scene();
 const DUNST = new THREE.Color('#bccddb');
@@ -1211,6 +1186,15 @@ pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 
   }
 }
 
+// Punkte mit Durchmesser in Metern und weichem Rand
+function punktstoff() {
+  const stoff = new THREE.PointsMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+  stoff.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('void main() {', 'attribute float groesse;\nvoid main() {').replace('gl_PointSize = size;', 'gl_PointSize = size * groesse * projectionMatrix[1][1];');
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(0.1, 0.5, length(gl_PointCoord - 0.5));');
+  };
+  return stoff;
+}
 { // Rauchfahnen, wo ein Schornstein `rauch` trägt. Sie stehen still und treiben mit Westwind nach Osten
   const ort = [], farbe = [], groesse = [];
   for (const { p, hoehe } of Object.values(objekte).filter((o) => o.rauch)) for (let i = 0; i < 60; i++) {
@@ -1221,12 +1205,172 @@ pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 
   }
   const g = new THREE.BufferGeometry();
   for (const [name, werte, n] of [['position', ort, 3], ['color', farbe, 4], ['groesse', groesse, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(werte, n));
-  const stoff = new THREE.PointsMaterial({ vertexColors: true, transparent: true, depthWrite: false });
-  stoff.onBeforeCompile = (s) => { // Durchmesser in Metern, weicher Rand
-    s.vertexShader = s.vertexShader.replace('void main() {', 'attribute float groesse;\nvoid main() {').replace('gl_PointSize = size;', 'gl_PointSize = size * groesse * projectionMatrix[1][1];');
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(0.1, 0.5, length(gl_PointCoord - 0.5));');
+  szene.add(new THREE.Points(g, punktstoff()));
+}
+
+// ---------- Belebte Szenerie: Figuren aus leben.js. Alles Bewegte liegt auf einer eigenen Ebene und wird im Stand über das Standbild gezeichnet ----------
+
+const BEWEGT = 1, JE_BILD = { dunkel: { value: 0 } }; // dunkel = Schleier der Hologramme, den das Standbild schon enthält
+for (const o of szene.children) if (o.isLight) o.layers.enable(BEWEGT);
+const bewegt = (o) => { o.layers.set(BEWEGT); o.frustumCulled = false; szene.add(o); return o; };
+
+const { figuren, zuege, faehren } = belebe(lebensdaten, objekte, { welt, hoehe: boden(), haustiefe: umland.meta.haustiefe });
+// Höhe, auf der jemand geht: Straße, Festungswerk, Marktplatz oder Gelände. Straßen liegen am Hang höher, siehe weg()
+function boden() {
+  const werke = daten.objekte.filter((o) => o.art === 'vorwerk').map((o) => objekte[o.id].p), stadt = objekte['land-stadt'].p, felder = {}, FELD = 50;
+  for (const o of Object.values(objekte).filter((o) => ['strasse', 'weg', 'bruecke'].includes(o.art))) (o.linien?.map((l) => l.map(welt)) ?? [o.p]).forEach((l, i) => {
+    const halb = (o.breiten?.[i] ?? o.breite * M) / 2 + 0.3;
+    for (let k = 1; k < l.length; k++) {
+      const [a, b] = [l[k - 1], l[k]], [x0, x1, z0, z1] = [0, 1].flatMap((j) => [Math.floor((Math.min(a[j], b[j]) - halb) / FELD), Math.floor((Math.max(a[j], b[j]) + halb) / FELD)]);
+      for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) (felder[`${x},${z}`] ??= []).push([a, b, halb]);
+    }
+  });
+  return (q, art) => {
+    const g = gelaende(q);
+    if (art === 'gleis') return g + 0.8;
+    if (werke.some((p) => drin(q, p))) return 1.22;
+    if (drin(q, markt)) return 0.13;
+    if (drin(q, stadt)) return 0.01;
+    return g + (felder[q.map((w) => Math.floor(w / FELD))]?.some(([a, b, halb]) => weite(q, zwischen(a, b, fusspunkt(q, a, b))) < halb) ? (g ? 0.62 : 0.27) : 0.02);
   };
-  szene.add(new THREE.Points(g, stoff));
+}
+
+// Bausatz: Teile [Form, Ort, Farbe, gefärbt je Figur, Gelenkhöhe, Schrittseite]. x zeigt nach vorn, y nach oben, der Nullpunkt liegt am Boden
+const kiste = (l, h, b) => new THREE.BoxGeometry(l, h, b), kegel = (oben, unten, h, n = 7) => new THREE.CylinderGeometry(oben, unten, h, n), kugel = (r) => new THREE.IcosahedronGeometry(r, 1);
+const rad = (r) => kegel(r, r, 0.09, 14).rotateX(Math.PI / 2), walze = (r, l, n = 12) => kegel(r, r, l, n).rotateZ(Math.PI / 2);
+const beine = (hoehe, dick, farbe, x = [0], breit = 0.1) => x.flatMap((v, i) => [-1, 1].map((s) => [kiste(dick, hoehe, dick), [v, hoehe / 2, s * breit], farbe, 0, hoehe, s * (i % 2 ? -1 : 1)]));
+const raeder = (r, x, b, farbe) => x.flatMap((v) => [-1, 1].flatMap((s) => (farbe ? [rad(r)] : [new THREE.TorusGeometry(r - 0.04, 0.04, 4, 16), ...[0, 1, 2, 3].map((k) => kiste(2 * r - 0.06, 0.04, 0.04).rotateZ((k * Math.PI) / 4))]).map((form) => [form, [v, r, s * b], farbe ?? '#5a4634']))); // ohne Farbe mit Speichen
+const HAUT = '#c99c7c', DUNKEL = '#2c2926', HOLZ = '#7a5f45', EISEN = '#24282a';
+const mensch = (hose) => [...beine(0.82, 0.15, hose), [kugel(0.115), [0, 1.6, 0], HAUT]];
+const arme = (farbe, gefaerbt) => [-1, 1].map((s) => [kiste(0.11, 0.62, 0.1), [0, 1.1, s * 0.25], farbe, gefaerbt, 1.4, -s * 0.7]);
+const tier = (farbe, hoehe, lang, dick) => [...beine(hoehe * 0.55, 0.13, farbe, [lang * 0.38, -lang * 0.38], dick * 0.6).map((t) => [t[0], t[1], '#ffffff', 1, t[4], t[5]]), [walze(dick, lang), [0, hoehe * 0.72, 0], '#ffffff', 1]];
+const BAUSATZ = {
+  mann: [...mensch('#4a443c'), ...arme('#ffffff', 1), [kegel(0.17, 0.24, 0.72), [0, 1.13, 0], '#ffffff', 1], [kegel(0.12, 0.125, 0.14), [0, 1.75, 0], DUNKEL], [kegel(0.2, 0.2, 0.02), [0, 1.69, 0], DUNKEL]],
+  frau: [[kegel(0.13, 0.42, 1.02, 9), [0, 0.52, 0], '#ffffff', 1], [kegel(0.15, 0.17, 0.45), [0, 1.22, 0], '#8a7f74'], ...arme('#8a7f74'), [kugel(0.115), [0, 1.56, 0], HAUT], [kugel(0.135), [-0.035, 1.6, 0], '#e4ddcd']],
+  soldat: [...mensch('#3d4046'), ...arme('#27324d'), [kegel(0.18, 0.22, 0.7), [0, 1.13, 0], '#27324d'], [kegel(0.185, 0.185, 0.05), [0, 1.0, 0], '#17181a'], [kegel(0.09, 0.14, 0.15), [0, 1.74, 0], '#17181a'], [kegel(0.005, 0.02, 0.12, 5), [0, 1.87, 0], '#c9a34c'], [kiste(0.05, 1.35, 0.05).rotateZ(0.25), [-0.05, 1.45, 0.2], '#4b3524']],
+  pferd: [...tier('#fff', 1.55, 1.6, 0.31), [kegel(0.13, 0.22, 0.8).rotateZ(-0.75), [0.98, 1.45, 0], '#ffffff', 1], [walze(0.1, 0.52, 7).rotateZ(-0.5), [1.38, 1.68, 0], '#ffffff', 1], [kegel(0.03, 0.08, 0.7, 5).rotateZ(-0.25), [-0.9, 0.95, 0], DUNKEL], [kiste(0.12, 0.7, 0.7), [0.62, 1.2, 0], '#4a3324']],
+  ochse: [...tier('#fff', 1.45, 1.75, 0.36), [kegel(0.2, 0.28, 0.5).rotateZ(-1.2), [1.05, 1.2, 0], '#ffffff', 1], [walze(0.14, 0.5, 7).rotateZ(-0.6), [1.42, 1.15, 0], '#ffffff', 1], [kegel(0.025, 0.045, 0.75, 5).rotateX(Math.PI / 2), [1.25, 1.36, 0], '#e8dfc8'], [kiste(0.12, 0.12, 1.1), [0.95, 1.5, 0], HOLZ]],
+  schaf: [...beine(0.32, 0.06, DUNKEL, [0.22, -0.22], 0.1), [walze(0.22, 0.75, 8), [0, 0.5, 0], '#ffffff', 1], [kugel(0.12), [0.45, 0.62, 0], '#5a4d42']],
+  kutsche: [...raeder(0.42, [0.95], 0.72), ...raeder(0.55, [-0.75], 0.72), [kiste(1.5, 0.55, 1.15), [-0.1, 0.85, 0], '#ffffff', 1], [kiste(1.2, 0.75, 1.1), [-0.15, 1.5, 0], '#ffffff', 1], [kiste(0.7, 0.4, 1.12), [-0.15, 1.6, 0], '#161a1d'], [kiste(1.35, 0.08, 1.2), [-0.15, 1.91, 0], DUNKEL], [kiste(0.5, 0.1, 1), [0.85, 1.2, 0], DUNKEL], [kegel(0.15, 0.2, 0.7), [0.85, 1.55, 0], '#33302c'], [kugel(0.12), [0.85, 2, 0], HAUT], [kegel(0.11, 0.12, 0.2), [0.85, 2.16, 0], DUNKEL], ...[-0.3, 0.3].map((s) => [kiste(2.2, 0.06, 0.06), [2.2, 0.85, s * 1.2], HOLZ])],
+  omnibus: [...raeder(0.45, [1.2], 0.85), ...raeder(0.6, [-1.1], 0.85), [kiste(3.1, 1.75, 1.6), [0, 1.65, 0], '#b8923a'], [kiste(2.8, 0.62, 1.64), [0, 1.95, 0], '#1d2427'], ...[-0.93, 0, 0.93].map((x) => [kiste(0.12, 0.64, 1.66), [x, 1.95, 0], '#b8923a']), [kiste(3.5, 0.1, 1.7), [0.1, 2.57, 0], '#5b3a28'], [kiste(0.5, 0.1, 1.3), [1.8, 1.6, 0], DUNKEL], [kegel(0.15, 0.2, 0.7), [1.8, 1.98, 0], '#33302c'], [kugel(0.12), [1.8, 2.42, 0], HAUT], [kiste(1.4, 0.35, 1), [-0.6, 2.78, 0], '#6d5237'], [kiste(2.6, 0.08, 0.08), [2.9, 0.9, 0], HOLZ]],
+  karren: [...raeder(0.45, [1.1], 0.75), ...raeder(0.55, [-1.1], 0.75), [kiste(3.3, 0.12, 1.2), [0, 0.95, 0], HOLZ], ...[-1, 1].map((s) => [kiste(3.4, 0.55, 0.06).rotateX(s * 0.35), [0, 1.25, s * 0.72], HOLZ]), [kegel(0.35, 0.72, 0.6, 4).rotateY(Math.PI / 4).scale(2.1, 1, 0.95), [0, 1.35, 0], '#ffffff', 1], [kiste(2.4, 0.08, 0.08), [2.6, 0.85, 0], HOLZ]],
+  pflug: [...raeder(0.3, [0.5], 0.35), [kiste(2.2, 0.1, 0.1), [0, 0.5, 0], HOLZ], [kiste(0.5, 0.5, 0.12).rotateZ(0.5), [-0.4, 0.2, 0], EISEN], ...[-0.25, 0.25].map((s) => [kiste(1.1, 0.06, 0.06).rotateZ(-0.45), [-1.3, 0.72, s], HOLZ])],
+  stand: [[kiste(1, 0.1, 2.2), [0, 0.85, 0], HOLZ], [kiste(0.9, 0.8, 2.1), [0, 0.42, 0], '#a48e6c'], ...[-1, 1].flatMap((s) => [[kiste(0.07, 2.2, 0.07), [0.5, 1.1, s * 1.15], HOLZ], [kiste(0.07, 2.5, 0.07), [-0.9, 1.25, s * 1.15], HOLZ]]), [kiste(1.9, 0.05, 2.6).rotateZ(-0.2), [-0.15, 2.4, 0], '#ffffff', 1], ...[-0.8, -0.3, 0.25, 0.8].map((z, i) => [kegel(0.24, 0.18, 0.2, 8), [0, 1, z], ['#8fa04c', '#b5633a', '#d2b24a', '#a8493a'][i]])],
+  // Preußische Bahnfahrzeuge um 1870, vereinfacht. Alle Maße vermutet
+  lok: [...raeder(0.8, [-0.4, 1.5], 0.78, '#6b2620'), ...raeder(0.5, [3], 0.78, '#6b2620'), [kiste(7.4, 0.2, 2.5), [0, 1.25, 0], EISEN], [walze(0.66, 4.6), [1.1, 2.15, 0], '#26382e'], [walze(0.7, 0.12), [3.4, 2.15, 0], EISEN], [kegel(0.32, 0.2, 1.5, 10), [2.9, 3.4, 0], EISEN], [kegel(0.24, 0.32, 0.25, 10), [2.9, 4.25, 0], EISEN], [kegel(0.3, 0.36, 0.65, 10), [1, 3, 0], '#b08a3e'], [kiste(1.7, 1.1, 2.4), [-2.1, 1.9, 0], '#26382e'], [kiste(0.1, 1.1, 2.4), [-1.3, 2.95, 0], '#26382e'], [kiste(1.9, 0.1, 2.6), [-2.1, 3.5, 0], DUNKEL], [kiste(0.08, 1.1, 0.08), [-2.95, 2.95, 1.1], EISEN], [kiste(0.08, 1.1, 0.08), [-2.95, 2.95, -1.1], EISEN], [kiste(0.15, 0.35, 2.5), [3.75, 1.05, 0], '#8c2f22']],
+  tender: [...raeder(0.5, [-1.6, 0, 1.6], 0.78, '#6b2620'), [kiste(5.2, 0.2, 2.4), [0, 1.15, 0], EISEN], [kiste(5, 1.25, 2.3), [0, 1.85, 0], '#26382e'], [kegel(0.6, 1.5, 0.6, 4).rotateY(Math.PI / 4).scale(1.8, 1, 0.9), [0.2, 2.7, 0], '#1b1a19']],
+  wagen: [...raeder(0.5, [-2.6, 2.6], 0.78, EISEN), [kiste(8.2, 0.2, 2.4), [0, 1.1, 0], EISEN], [kiste(8, 2, 2.6), [0, 2.2, 0], '#ffffff', 1], ...[-3, -1, 1, 3].map((x) => [kiste(1.5, 0.75, 2.64), [x, 2.55, 0], '#1d2427']), ...[-2, 0, 2].map((x) => [kiste(0.05, 1.9, 2.65), [x, 2.2, 0], DUNKEL]), [kiste(8.4, 0.14, 2.8), [0, 3.27, 0], '#6d6a66'], [kiste(8.4, 0.12, 1.6), [0, 3.38, 0], '#6d6a66']],
+  gepaeckwagen: [...raeder(0.5, [-2.6, 2.6], 0.78, EISEN), [kiste(8.2, 0.2, 2.4), [0, 1.1, 0], EISEN], [kiste(8, 2, 2.6), [0, 2.2, 0], '#5d4a34'], ...[-1.6, 1.6].map((x) => [kiste(1.7, 1.7, 2.66), [x, 2.1, 0], '#4a3a29']), [kiste(8.4, 0.14, 2.8), [0, 3.27, 0], '#6d6a66']],
+  kohlewagen: [...raeder(0.48, [-1.7, 1.7], 0.78, EISEN), [kiste(5.9, 0.2, 2.3), [0, 1.05, 0], EISEN], [kiste(5.7, 1, 2.5), [0, 1.65, 0], '#6a5541'], [kegel(0.75, 1.7, 0.45, 4).rotateY(Math.PI / 4).scale(2.2, 1, 0.95), [0, 2.35, 0], '#1b1a19']],
+};
+BAUSATZ.kind = BAUSATZ.frau;
+const TOENE = { // Farben je Figur
+  mann: ['#4d4a45', '#5c4a38', '#3b4450', '#6d6252', '#726a5e', '#42382f'], frau: ['#5a4a5e', '#3d4c5c', '#7a4a42', '#6a6a52', '#4a4a4a', '#8a7460'], kind: ['#7f8a96', '#a08a6a', '#8a5a4c'],
+  pferd: ['#5b3a26', '#7a4d2e', '#2f2620', '#8f8579'], ochse: ['#a8703f', '#8a5230', '#c9a274', '#d8cbb4'], schaf: ['#d9d1bd', '#cfc5ae', '#e2dccb'], kutsche: ['#2b3a33', '#4b2623', '#26303f'], karren: ['#1f1d1b', '#b59a55', '#8a7a4a', '#6b5a44'],
+  stand: ['#c9b48a', '#b06a50', '#d8d0ba', '#7f8f86'], wagen: ['#6a3b2a', '#3f5241', '#8a7444'],
+};
+const MASSE = {}, SICHT = { schaf: 900, kind: 1200, mann: 1500, frau: 1500, soldat: 1500 }, FERN_SICHT = 2600, BAHNSICHT = 9000; // Meter, ab denen eine Figur kleiner als ein Bildpunkt wird
+function bausatz(teile) {
+  const pos = [], normal = [], farbe = [], gelenk = [], c = new THREE.Color();
+  for (const [form, ort, ton, gefaerbt = 0, hoehe = 0, seite = 0] of teile) {
+    const g = (form.index ? form.toNonIndexed() : form.clone()).translate(...ort), n = g.attributes.position.count;
+    pos.push(...g.attributes.position.array); normal.push(...g.attributes.normal.array); c.set(ton);
+    for (let i = 0; i < n; i++) { farbe.push(c.r, c.g, c.b); gelenk.push(seite, hoehe, gefaerbt); }
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, werte] of Object.entries({ position: pos, normal, color: farbe, gelenk })) g.setAttribute(name, new THREE.Float32BufferAttribute(werte, 3));
+  return g;
+}
+const figurenstoff = new THREE.MeshLambertMaterial({ vertexColors: true });
+figurenstoff.onBeforeCompile = (sh) => { // Beine und Arme schwingen um ihr Gelenk, die Farbe der Figur trifft nur gefärbte Teile
+  Object.assign(sh.uniforms, JE_BILD);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 gelenk; attribute vec2 schritt;')
+    .replace('#include <color_vertex>', 'vColor = vec4(color * mix(vec3(1.0), instanceColor, gelenk.z), 1.0);')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += (gelenk.y - transformed.y) * gelenk.x * schritt.y * sin(schritt.x);');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float dunkel;').replace('#include <dithering_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.03, 0.1, 0.17), dunkel);');
+};
+einbetten(figurenstoff);
+const scharen = Object.entries(Object.groupBy(figuren, (f) => f.art)).map(([art, liste]) => {
+  const g = bausatz(BAUSATZ[art]), netz = bewegt(new THREE.InstancedMesh(g, figurenstoff, liste.length));
+  g.computeBoundingBox();
+  MASSE[art] = g.boundingBox.getSize(new THREE.Vector3()).toArray();
+  netz.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(liste.length * 3), 3);
+  g.setAttribute('schritt', new THREE.InstancedBufferAttribute(new Float32Array(liste.length * 2), 2));
+  netz.receiveShadow = true;
+  for (const f of liste) {
+    f.farbe = new THREE.Color(TOENE[art]?.[Math.floor(f.ton * TOENE[art].length)] ?? '#ffffff').multiplyScalar(0.85 + ((f.ton * 97) % 1) * 0.3);
+    f.groesse *= art === 'kind' ? 0.62 + ((f.ton * 31) % 1) * 0.2 : ['mann', 'frau'].includes(art) ? 0.93 + ((f.ton * 53) % 1) * 0.13 : 1;
+  }
+  return { art, liste, netz, sicht: SICHT[art] ?? (['lok', 'tender', 'wagen', 'gepaeckwagen', 'kohlewagen'].includes(art) ? BAHNSICHT : FERN_SICHT) };
+});
+// Schatten: ein Rechteck am Boden je Figur, der Shader rechnet den Schatten eines Quaders mit den Maßen der Figur
+const schattennetz = bewegt(new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { sonne: { value: new THREE.Vector2(-SONNE.x / SONNE.y, -SONNE.z / SONNE.y) } },
+  vertexShader: `attribute vec3 masse; uniform vec2 sonne; varying vec2 vOrt, vWurf, vHalb;
+    void main() {
+      vec2 u = instanceMatrix[0].xz, v = instanceMatrix[2].xz;
+      vWurf = vec2(dot(sonne, u), dot(sonne, v)) * masse.y; vHalb = masse.xz * 0.42;
+      vOrt = mix(min(-vHalb, vWurf - vHalb), max(vHalb, vWurf + vHalb), position.xz + 0.5);
+      vec4 w = instanceMatrix * vec4(vOrt.x, 0.05, vOrt.y, 1.0);
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: `varying vec2 vOrt, vWurf, vHalb;
+    void main() { // Anteil des Sonnenstrahls, der im Quader liegt
+      vec2 w = vWurf + step(abs(vWurf), vec2(1e-4)) * 1e-4, a = (vOrt - vHalb) / w, b = (vOrt + vHalb) / w, von = min(a, b), bis = max(a, b);
+      float drin = min(min(bis.x, bis.y), 1.0) - max(max(von.x, von.y), 0.0);
+      gl_FragColor = vec4(0.05, 0.06, 0.09, 0.42 * smoothstep(0.0, 0.18, drin));
+    }`,
+}), figuren.length));
+schattennetz.geometry.setAttribute('masse', new THREE.InstancedBufferAttribute(new Float32Array(figuren.length * 3), 3));
+schattennetz.renderOrder = 2;
+
+// Dampf der Lokomotiven: jede Wolke entsteht dort, wo der Schornstein in diesem Augenblick war, und treibt mit dem Westwind
+const WOLKEN = 40, DAMPFZEIT = 9, dampf = bewegt(new THREE.Points(new THREE.BufferGeometry(), punktstoff()));
+for (const [name, n] of [['position', 3], ['color', 4], ['groesse', 1]]) dampf.geometry.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(zuege.length * WOLKEN * n), n));
+dampf.renderOrder = 2;
+function dampfe(t) {
+  const { position, color, groesse } = dampf.geometry.attributes;
+  let n = 0;
+  for (const z of zuege) for (let i = 0; i < WOLKEN; i++) {
+    const alter = ((t + (i * DAMPFZEIT) / WOLKEN) % DAMPFZEIT), da = t - alter + z.start, s = z.plan.s(da) - 1, tempo = z.plan.s(da + 0.5) - s - 1;
+    if (s < 0 || s > z.weg.l) continue;
+    const [x, zz, y] = ort(z.weg, s), a = alter / DAMPFZEIT, kraft = Math.min(1, 0.25 + tempo / 5);
+    position.setXYZ(n, x + SUEDEN[1] * alter * 2.2 + Math.sin(i * 12.9 + z.start) * a * 1.5, y + 4.4 + 7 * kraft * Math.sqrt(a), zz - SUEDEN[0] * alter * 2.2 + Math.sin(i * 78.2) * a * 1.5);
+    color.setXYZW(n, 0.62, 0.62, 0.6, 0.55 * kraft * (1 - a) * Math.min(1, alter * 4));
+    groesse.setX(n++, 1 + 6 * a * (0.5 + kraft / 2));
+  }
+  dampf.geometry.setDrawRange(0, n);
+  for (const a of [position, color, groesse]) a.needsUpdate = true;
+}
+
+const faehrnetze = faehren.map((f) => [f, netze.filter((n) => n.userData.o.id === f.id)]);
+for (const [, teile] of faehrnetze) for (const n of teile) { n.layers.set(BEWEGT); n.castShadow = false; }
+
+// Stellt alle Figuren auf den Zeitpunkt t in Sekunden
+function bewege(t) {
+  const { masse } = schattennetz.geometry.attributes, m = lage.elements, k = kamera.position;
+  let schatten = 0;
+  for (const { art, liste, netz, sicht } of scharen) {
+    const { schritt } = netz.geometry.attributes, [lang, hoch, breit] = MASSE[art];
+    let n = 0;
+    for (const f of liste) {
+      const o = stelle(f, t);
+      if (!o || (o[0] - k.x) ** 2 + (o[2] - k.y) ** 2 + (o[1] - k.z) ** 2 > sicht * sicht) continue;
+      const [x, z, yWeg, ux, uz, weg] = o, g = f.groesse, y = art === 'schaf' ? gelaende([x, z]) : yWeg; // die Herde läuft breit neben ihrem Weg
+      lage.set(ux * g, 0, -uz * g, x, 0, g, 0, y, uz * g, 0, ux * g, z, 0, 0, 0, 1);
+      netz.setMatrixAt(n, lage);
+      netz.setColorAt(n, f.farbe);
+      schritt.setXY(n++, (f.gleichschritt ? 0 : f.ton * 6.28) + (weg / g) * 4.2, f.fest ? 0 : 0.42);
+      schattennetz.setMatrixAt(schatten, lage);
+      masse.setXYZ(schatten++, lang, hoch, breit);
+    }
+    netz.count = n;
+    netz.instanceMatrix.needsUpdate = netz.instanceColor.needsUpdate = schritt.needsUpdate = true;
+  }
+  schattennetz.count = schatten;
+  schattennetz.instanceMatrix.needsUpdate = masse.needsUpdate = true;
+  for (const [f, teile] of faehrnetze) for (const n of teile) { const s = f.m(t) - f.l * 0.35; n.position.set(f.u[0] * s, 0, f.u[1] * s); }
+  dampfe(t);
 }
 
 // ---------- Gegenwart: Fixpunkte von heute als Hologramme über dem Tal von 1870 ----------
@@ -1361,7 +1505,7 @@ steuerung.listenToKeyEvents(leinwand);
 const blickauf = (ziel, von, hoehe) => ({ blick: new THREE.Vector3(...hoch(welt(ziel), 0)), ort: new THREE.Vector3(...hoch(welt(von), hoehe)) });
 const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([3500, 9000], [3000, 30500], 4700);
 
-let schmutzig = true, flug = null, gewaehlt = null, aufbau = 0; // aufbau = Zeitpunkt, ab dem die Hologramme aus dem Boden wachsen
+let schmutzig = true, belebt = false, uhr = 0, flug = null, gewaehlt = null, aufbau = 0; // aufbau = Zeitpunkt, ab dem die Hologramme aus dem Boden wachsen
 steuerung.addEventListener('change', () => { schmutzig = true; }); // Das Mausrad ruft update() selbst auf, die Zeichenschleife sieht danach keine Bewegung mehr
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
 function fliege(blick, ort) {
@@ -1431,6 +1575,9 @@ function faerbe() {
     for (const l of n.children) l.material.color = n.material.uniforms.licht.value;
   }
   schleier.visible = $('mit-heute').checked;
+  // Figuren sind keine belegten Objekte, deshalb fehlen sie über dem Plan und bei den Beleggraden
+  belebt = $('mit-leben').checked && !beleg && !plan;
+  for (const n of [...scharen.map((s) => s.netz), schattennetz, dampf]) n.visible = belebt;
   renderer.shadowMap.needsUpdate = schmutzig = true;
 }
 
@@ -1465,7 +1612,7 @@ function schliesse() {
 $('zu').addEventListener('click', schliesse);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && gewaehlt) schliesse(); });
 for (const [id, z] of [['uebersicht', START], ['zuruecksetzen', START], ['alle-orte', ALLES]]) $(id).addEventListener('click', () => { waehle(null); fliege(z.blick.clone(), z.ort.clone()); });
-$('mit-beleg').addEventListener('change', faerbe);
+for (const id of ['mit-beleg', 'mit-leben']) $(id).addEventListener('change', faerbe);
 $('mit-heute').addEventListener('change', () => {
   const an = $('mit-heute').checked;
   $('heute').hidden = !an;
@@ -1507,6 +1654,7 @@ $('mit-plan').addEventListener('change', () => {
 });
 
 const strahl = new THREE.Raycaster();
+strahl.layers.enable(BEWEGT);
 function unterZeiger(e) {
   const r = leinwand.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const m = schilder.find(({ h, kasten: k }) => h && k && x > k[0] && x < k[2] && y > k[1] && y < k[3]);
@@ -1538,6 +1686,8 @@ new ResizeObserver(() => {
 
 kamera.position.copy(START.ort);
 steuerung.target.copy(START.blick);
+kamera.layers.enable(BEWEGT);
+$('mit-leben').checked = !ruhig.matches;
 faerbe();
 // Standbild: Ruht die Kamera, werden STUFEN Bilder mit leicht versetzter Sonne und Kamera gemittelt. Das glättet Schatten, Laub und Kanten
 const STUFEN = 32, vollbild = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -1547,7 +1697,27 @@ const STUFEN = 32, vollbild = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new 
 }));
 vollbild.frustumCulled = false;
 const vollbildszene = new THREE.Scene().add(vollbild);
-let stufe = 0, kopie, mittel;
+// Über dem Standbild laufen die Figuren weiter: Das Vollbild bringt Farbe und Tiefe zurück, dann wird nur die Ebene BEWEGT gezeichnet
+const standbild = new THREE.Mesh(vollbild.geometry, new THREE.ShaderMaterial({
+  depthFunc: THREE.AlwaysDepth, uniforms: { bild: { value: null }, tiefe: { value: null } },
+  vertexShader: vollbild.material.vertexShader,
+  fragmentShader: 'varying vec2 vOrt; uniform sampler2D bild; uniform highp sampler2D tiefe; void main() { gl_FragColor = vec4(texture2D(bild, vOrt).rgb, 1.0); gl_FragDepth = texture2D(tiefe, vOrt).r; }',
+}));
+standbild.frustumCulled = false;
+const standbildszene = new THREE.Scene().add(standbild);
+function zeigeStandbild() {
+  if (!belebt) return male(mittel.texture, 1, null);
+  Object.assign(standbild.material.uniforms, { bild: { value: mittel.texture }, tiefe: { value: tiefe.depthTexture } });
+  JE_BILD.dunkel.value = schleier.visible ? schleier.material.uniforms.anteil.value : 0;
+  renderer.autoClear = false;
+  renderer.render(standbildszene, kamera);
+  kamera.layers.set(BEWEGT);
+  renderer.render(szene, kamera);
+  kamera.layers.enable(0);
+  renderer.autoClear = true;
+  JE_BILD.dunkel.value = 0;
+}
+let stufe = 0, kopie, mittel, tiefe;
 function male(bild, anteil, ziel) {
   Object.assign(vollbild.material.uniforms, { bild: { value: bild }, anteil: { value: anteil } });
   renderer.autoClear = false;
@@ -1559,9 +1729,15 @@ function male(bild, anteil, ziel) {
 function verfeinere() {
   const { width: b, height: h } = leinwand;
   if (kopie?.image.width !== b || kopie.image.height !== h) {
-    kopie?.dispose(); mittel?.dispose();
+    kopie?.dispose(); mittel?.dispose(); tiefe?.dispose();
     kopie = new THREE.FramebufferTexture(b, h);
     mittel = new THREE.WebGLRenderTarget(b, h, { type: THREE.HalfFloatType, depthBuffer: false });
+    tiefe = new THREE.WebGLRenderTarget(b, h, { depthTexture: new THREE.DepthTexture(b, h), colorSpace: renderer.outputColorSpace });
+    tiefe.isXRRenderTarget = true; // three.js nimmt dann dieselben Shader wie für den Bildschirm, statt alle neu zu übersetzen
+  }
+  if (belebt) {
+    kamera.layers.disable(BEWEGT);
+    if (!stufe) { renderer.setRenderTarget(tiefe); renderer.render(szene, kamera); renderer.setRenderTarget(null); }
   }
   const { x, z } = sonne.position, w = stufe * 2.4, r = SONNENWEG * 0.012 * Math.sqrt(stufe / STUFEN), versetzt = (k) => ((stufe * k + 0.5) % 1) - 0.5; // Stufe 0 ist das Bild aus der Bewegung
   sonne.position.x += Math.cos(w) * r;
@@ -1574,14 +1750,17 @@ function verfeinere() {
   kamera.clearViewOffset();
   renderer.copyFramebufferToTexture(kopie);
   male(kopie, 1 / ++stufe, mittel);
-  male(mittel.texture, 1, null);
+  kamera.layers.enable(BEWEGT);
+  zeigeStandbild();
 }
 
 const [ECKE0, , ECKE1] = rechteck(...umland.meta.blick), GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(ECKE0, 0)), new THREE.Vector3(...hoch(ECKE1, 0)));
 const v = new THREE.Vector3(), HOEHE_MIN = 13;
+let gezeichnet = 0;
 renderer.setAnimationLoop((jetzt) => {
   const dauer = jetzt - zuletzt;
   zuletzt = jetzt;
+  if (belebt) uhr += Math.min(dauer, 100) / 1000; // steht, solange der Tab verdeckt oder die Szenerie aus ist
   if (flug) {
     const s = flug.dauer ? Math.min(1, Math.max(0, (jetzt - flug.t0) / flug.dauer)) : 1, w = s * s * (3 - 2 * s);
     steuerung.target.lerpVectors(flug.b0, flug.blick, w);
@@ -1607,7 +1786,10 @@ renderer.setAnimationLoop((jetzt) => {
     kamera.lookAt(steuerung.target);
   }
   if (!bewegt && !schmutzig) { // nur zeichnen, wenn sich etwas ändert, danach das Standbild verfeinern
-    if (stufe === STUFEN) return;
+    if (stufe === STUFEN && (!belebt || jetzt - gezeichnet < 30)) return; // im Stand genügen 30 Bilder je Sekunde
+    gezeichnet = jetzt;
+    if (belebt) bewege(uhr);
+    if (stufe === STUFEN) return zeigeStandbild();
     aufloesung(1);
     return verfeinere();
   }
@@ -1628,6 +1810,7 @@ renderer.setAnimationLoop((jetzt) => {
     for (const n of nah) n.visible = !grob.visible;
   }
   schattenNach(steuerung.target, abstand);
+  if (belebt) bewege(uhr);
   renderer.render(szene, kamera);
   const { clientWidth: b, clientHeight: h } = leinwand;
   rose.style.transform = `rotate(${steuerung.getAzimuthalAngle() - NORD}rad)`;

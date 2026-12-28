@@ -1,0 +1,36 @@
+{"meta":{"hinweis":"Belebte Szenerie um 1870, alles vermutet. Koordinaten wie in stadt.json. 'strassen' schließen die Lücken zwischen den Straßen der Karte und den Brücken der Festung. 'routen': Fuhrwerke pendeln auf dem kürzesten Straßenweg von 'von' nach 'nach', 'spur' ist der Abstand zur Straßenmitte in Metern. 'halt': Aufenthalt an beiden Enden in Sekunden. 'posten' und 'stand': [x, y, Blickrichtung x, y]. 'felder': gepflügte Bahn von a nach b."},
+"beleg":"vermutet",
+"strassen":[
+ [[4960,3273],[5060,3270],[5190,3264],[5290,3279],[6250,3279],[7150,3276],[7290,3275]],
+ [[3625,3262],[3460,3155]],
+ [[7640,3284],[7800,3385]]
+],
+"routen":[
+ {"art":"omnibus","von":[3354,-2146],"nach":[7165,3276],"anzahl":2,"spur":1.1,"halt":45},
+ {"art":"kutsche","von":[5640,3279],"nach":[16223,-155],"anzahl":5,"spur":1.1,"halt":20},
+ {"art":"kutsche","von":[5640,3279],"nach":[15122,8587],"anzahl":5,"spur":1.1,"halt":20},
+ {"art":"kutsche","von":[7160,3276],"nach":[-9050,5480],"anzahl":5,"spur":1.1,"halt":20},
+ {"art":"fuhrwerk","von":[-4784,-2627],"nach":[1420,852],"anzahl":4,"spur":2.6},
+ {"art":"fuhrwerk","von":[1420,852],"nach":[9701,-4276],"anzahl":6,"spur":2.9},
+ {"art":"fuhrwerk","von":[8948,3857],"nach":[-4801,6309],"anzahl":5,"spur":2.6},
+ {"art":"fuhrwerk","von":[9350,4030],"nach":[15122,8587],"anzahl":5,"spur":2.9},
+ {"art":"fuhrwerk","von":[5633,-12742],"nach":[4984,-3031],"anzahl":3,"spur":2.6},
+ {"art":"ochsen","von":[-2150,-1545],"nach":[-1498,-8353],"anzahl":3,"spur":1.4},
+ {"art":"ochsen","von":[421,-2763],"nach":[5329,-3953],"anzahl":3,"spur":1.4},
+ {"art":"ochsen","von":[526,-12751],"nach":[421,-2763],"anzahl":3,"spur":1.4},
+ {"art":"ochsen","von":[5403,-3118],"nach":[2828,2483],"anzahl":2,"spur":1.4},
+ {"art":"ochsen","von":[5489,-4534],"nach":[16224,-10927],"anzahl":3,"spur":1.4},
+ {"art":"ochsen","von":[13879,-1983],"nach":[12339,2894],"anzahl":2,"spur":1.4},
+ {"art":"ochsen","von":[7398,6047],"nach":[5900,13463],"anzahl":3,"spur":1.4},
+ {"art":"ochsen","von":[12746,5729],"nach":[10212,8384],"anzahl":2,"spur":1.4},
+ {"art":"ochsen","von":[-1230,6231],"nach":[7484,11043],"anzahl":3,"spur":1.4},
+ {"art":"ochsen","von":[7550,10800],"nach":[12692,20935],"anzahl":4,"spur":1.4}
+],
+"posten":[[5672,2959,0,1],[5702,2959,0,1],[5064,3244,-1,0],[5064,3299,-1,0],[7177,3245,1,0],[7177,3303,1,0],[5925,3577,0,-1],[6322,4216,-0.53,-0.85]],
+"abteilung":[[5745,3085],[6115,3085],[6115,3205],[5745,3205]],
+"antreten":{"ort":[5930,3440],"blick":[0,-1],"reihen":2,"spalten":14},
+"stand":[[7052,3176,0,1],[7082,3176,0,1],[7112,3176,0,1],[7142,3176,0,1],[7052,3348,0,-1],[7082,3348,0,-1],[7112,3348,0,-1],[7142,3348,0,-1]],
+"kunden":[[7042,3192],[7158,3192],[7158,3332],[7042,3332]],
+"herde":{"weg":[[2300,-8200],[3300,-7600],[4300,-7900],[4600,-9300],[3900,-10300],[2700,-10100],[2200,-9200]],"schafe":45},
+"felder":[[[2500,-6100],[3300,-5900]],[[8200,-2900],[9100,-2700]],[[3000,7800],[3900,8300]],[[9900,6100],[10500,6900]],[[-2300,-4600],[-1900,-5500]]]
+}

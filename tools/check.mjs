@@ -1,5 +1,6 @@
 // Selbsttest der Modelldaten: node tools/check.mjs
 import { readFileSync } from 'node:fs';
+import { belebe, ort, stelle } from '../leben.js';
 
 const lies = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), 'utf8'));
 const stadt = lies('stadt'), umland = lies('umland'), gegenwart = lies('gegenwart'), relief = lies('hoehen');
@@ -162,6 +163,38 @@ for (const [x, y] of polygon.linie) {
 // Jeder Ortsname schwebt über Häusern
 const hausecken = [...umland.objekte.flatMap((o) => o.zeilen ?? []), ...stadt.objekte.map((o) => o.polygon ?? [])].flat();
 for (const [name, ...q] of umland.orte) pruefe(hausecken.some((e) => weite(e, q) * M < 400), `${name}: kein Haus im Umkreis von 400 m`);
+// Belebte Szenerie: Niemand steht in einem Haus, im Wasser oder im Graben. Personenzüge halten am Bahnhof, Züge fahren nicht ineinander
+{
+  const welt = ([x, y]) => [(x - mx) * M, (y - my) * M], zurueck = ([x, z]) => [x / M + mx, z / M + my];
+  const objekte = Object.fromEntries([...stadt.objekte, ...umland.objekte].map((o) => [o.id, { ...o, p: (o.polygon ?? o.linie ?? []).map(welt) }]));
+  const { figuren, zuege, faehren } = belebe(lies('leben'), objekte, { welt, hoehe: () => 0, haustiefe: umland.meta.haustiefe });
+  const kisten = (liste) => liste.map((p) => [p, Math.min(...p.map((q) => q[0])), Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[0])), Math.max(...p.map((q) => q[1]))]);
+  const trifft = (q, liste) => liste.some(([p, ax, ay, bx, by]) => q[0] > ax && q[0] < bx && q[1] > ay && q[1] < by && drin(q, p));
+  const fest = kisten([...stadt.objekte.filter((o) => ['block', 'kirche'].includes(o.art) || (o.art === 'bau' && !o.unterkante)).map((o) => o.polygon), ...umland.objekte.flatMap((o) => (o.art === 'dorf' ? [...o.zeilen.flatMap((l) => l.slice(1).map((b, i) => { const v = vieleck({ linie: [l[i], b], tiefe: umland.meta.haustiefe }); return [v[0], v.at(-2), v.at(-1), v[1]]; })), ...o.neben] : ecken(o))), ...umland.objekte.filter((o) => o.art === 'schlot').map((o) => o.polygon)]);
+  const nass = kisten(saar.map((s) => s.polygon)), boden = kisten(stadt.objekte.filter((o) => ['land', 'vorwerk'].includes(o.art)).map((o) => o.polygon)), bruecken = stadt.objekte.filter((o) => o.art === 'bruecke');
+  const aufBruecke = (q) => bruecken.some((o) => abstand(q, ...o.linie) < o.breite / 2);
+  const schlecht = {};
+  for (let i = 0; i < 40; i++) for (const f of figuren) {
+    const o = stelle(f, i * 97.3);
+    if (!o || f.offen) continue;
+    const q = zurueck(o), imTisch = q[0] > x0 && q[0] < x1 && q[1] > y0 && q[1] < y1;
+    const wo = trifft(q, fest) ? 'im Haus' : aufBruecke(q) ? '' : imTisch ? (trifft(q, boden) ? '' : 'im Graben') : trifft(q, nass) && imWasser(q) ? 'im Wasser' : '';
+    if (wo) (schlecht[`${f.art} ${wo}`] ??= []).push(q.map(Math.round));
+  }
+  for (const [wer, orte] of Object.entries(schlecht)) fehler.push(`Szenerie: ${wer}, ${orte.length}-mal, etwa bei ${orte.slice(0, 6).join(' / ')}`);
+  for (const z of zuege) {
+    if (z.halt) {
+      const steht = Array.from({ length: Math.ceil(z.plan.dauer) }, (_, t) => t).filter((t) => Math.abs(z.plan.s(t) - z.halt) < 0.01).length, [x, y] = zurueck(ort(z.weg, z.halt - 34)), [bx, by] = nach('bahnhof-mitte').polygon[0];
+      pruefe(steht >= 45 && Math.hypot(x - bx, y - by) * M < 45, `Personenzug: hält ${steht} s, ${(Math.hypot(x - bx, y - by) * M).toFixed(0)} m neben dem Bahnhof`);
+    }
+    for (const a of zuege) if (a !== z && a.weg === z.weg) for (let t = 0; t < z.plan.dauer; t += 5) {
+      const [p, q] = [a, z].map((e) => e.plan.s(t + e.start));
+      if (p < z.weg.l && q < z.weg.l && Math.abs(p - q) < 150) { fehler.push('Zwei Züge auf demselben Gleis kommen sich zu nah'); break; }
+    }
+  }
+  for (const f of faehren) for (let t = 0; t < 600; t += 7) { const s = f.m(t); if (!(s >= 8 && s <= f.l - 8)) { fehler.push(`${f.id}: fährt aufs Ufer`); break; } }
+  pruefe(figuren.length > 1000, `Szenerie: nur ${figuren.length} Figuren`);
+}
 pruefe(relief.hoehen.length === relief.n ** 2 && relief.hoehen.every((h) => h >= 0), 'hoehen.json: Raster unvollständig');
 
 console.log(`${ids.size} Objekte, ${hauptbauten.length} Listeneinträge, ${haeuser} Häuserzeilen und Einzelbauten im Umland`);

@@ -1,0 +1,216 @@
+// Belebte Szenerie um 1870: Wege, Fahrpläne und Figuren. Alles ist vermutet.
+// Jede Position folgt allein aus der Zeit, es gibt keinen Zustand. So kann tools/check.mjs jeden Zeitpunkt prüfen
+import { weite, zwischen, schwerpunkt, richtung, nachInnen, versatz, fusspunkt, drin, wuerfel } from './geometrie.js';
+
+// ---------- Wege ----------
+
+// Linie mit Längenangabe. `hoehe` liefert die Höhe des Wegs, Punkte sind danach [x, z, y]
+export function strecke(linie, hoehe) {
+  const p = [linie[0]], s = [0];
+  for (let i = 1; i < linie.length; i++) {
+    const a = linie[i - 1], b = linie[i], n = Math.ceil(weite(a, b) / 6);
+    for (let k = 1; k <= n; k++) { p.push(zwischen(a, b, k / n)); s.push(s.at(-1) + weite(a, b) / n); }
+  }
+  return { p: p.map((q) => [...q, hoehe(q)]), s, l: s.at(-1) };
+}
+// Punkt bei s Metern: [x, z, y]
+export function ort({ p, s }, m) {
+  let a = 0, b = s.length - 1;
+  while (b - a > 1) { const c = (a + b) >> 1; if (s[c] <= m) a = c; else b = c; }
+  const t = Math.max(0, Math.min(1, (m - s[a]) / (s[b] - s[a] || 1)));
+  return p[a].map((w, i) => w + (p[b][i] - w) * t);
+}
+// Länge, bei der die Strecke dem Punkt q am nächsten kommt
+export function naechste({ p, s }, q) {
+  let nah = Infinity, m = 0;
+  for (let i = 1; i < p.length; i++) {
+    const t = fusspunkt(q, p[i - 1], p[i]), d = weite(q, zwischen(p[i - 1], p[i], t));
+    if (d < nah) { nah = d; m = s[i - 1] + (s[i] - s[i - 1]) * t; }
+  }
+  return m;
+}
+// Hin und zurück, immer rechts der Mitte. Am Ende wendet ein Bogen mit Radius r
+export function rundweg(linie, d, r = d) {
+  const roh = strecke(linie, () => 0), e = Math.min(2 * r, roh.l / 3), innen = roh.p.filter((_, i) => roh.s[i] > e && roh.s[i] < roh.l - e).map(([x, z]) => [x, z]);
+  const gekuerzt = [ort(roh, e).slice(0, 2), ...innen, ort(roh, roh.l - e).slice(0, 2)].filter((q, i, l) => !i || weite(q, l[i - 1]) > 0.5);
+  const seite = (l) => {
+    const u = richtung(l.at(-2), l.at(-1)), v = [-u[1], u[0]], vor = Math.sqrt(r * r - d * d), w0 = Math.atan2(d, -vor), n = 12;
+    const bogen = Array.from({ length: n - 1 }, (_, k) => { const w = w0 - ((k + 1) / n) * 2 * w0; return [l.at(-1)[0] + u[0] * (vor + r * Math.cos(w)) + v[0] * r * Math.sin(w), l.at(-1)[1] + u[1] * (vor + r * Math.cos(w)) + v[1] * r * Math.sin(w)]; });
+    return [...versatz(l, d), ...bogen];
+  };
+  const ring = [...seite(gekuerzt), ...seite([...gekuerzt].reverse())];
+  return [...ring, ring[0]];
+}
+// Kürzester Weg im Straßennetz. Linienenden schließen an die nächste Linie an, wenn sie höchstens 8 m entfernt ist
+export function strassennetz(linien) {
+  const l = linien.map((p) => [...p]), kanten = new Map();
+  const verbinde = (a, b) => { for (const [x, y] of [[a, b], [b, a]]) kanten.set(x, [...(kanten.get(x) ?? []), y]); };
+  linien.forEach((p, i) => {
+    for (const e of [p[0], p.at(-1)]) {
+      let nah = 8, wo;
+      l.forEach((q, j) => { if (j !== i) for (let k = 1; k < q.length; k++) { const f = zwischen(q[k - 1], q[k], fusspunkt(e, q[k - 1], q[k])), d = weite(e, f); if (d < nah) { nah = d; wo = [q, k, f]; } } });
+      if (!wo) continue;
+      const [q, k, f] = wo, da = [q[k - 1], q[k]].find((c) => weite(c, f) < 0.5);
+      if (!da) q.splice(k, 0, f);
+      verbinde(e, da ?? f);
+    }
+  });
+  for (const p of l) for (let i = 1; i < p.length; i++) verbinde(p[i - 1], p[i]);
+  const knoten = [...kanten.keys()], bei = (q) => knoten.reduce((a, b) => (weite(q, b) < weite(q, a) ? b : a));
+  return (von, nach) => {
+    const start = bei(von), ziel = bei(nach), weg = new Map([[start, 0]]), vor = new Map(), offen = new Set([start]);
+    while (offen.size) {
+      const a = [...offen].reduce((x, y) => (weg.get(y) < weg.get(x) ? y : x));
+      if (a === ziel) break;
+      offen.delete(a);
+      for (const b of kanten.get(a)) { const d = weg.get(a) + weite(a, b); if (d < (weg.get(b) ?? Infinity)) { weg.set(b, d); vor.set(b, a); offen.add(b); } }
+    }
+    if (!weg.has(ziel)) throw new Error(`Kein Straßenweg von ${von} nach ${nach}`);
+    const p = [ziel];
+    while (p[0] !== start) p.unshift(vor.get(p[0]));
+    return p.filter((q, i) => !i || weite(q, p[i - 1]) > 0.5);
+  };
+}
+
+// ---------- Fahrpläne: Weg in Abhängigkeit von der Zeit, mit Anfahren und Bremsen an jedem Halt ----------
+
+export function fahrplan(l, v, a = 1, halte = []) {
+  const teile = [];
+  let t = 0, s = 0, steht = false;
+  for (const h of [...halte, { s: l, dauer: 0 }]) {
+    const d = h.s - s, bremst = h.dauer > 0, k = steht + bremst, tempo = k ? Math.min(v, Math.sqrt((2 * a * d) / k)) : v, r = tempo / a, dauer = d / tempo + (r * k) / 2;
+    if (d > 0) teile.push([t, s, d, tempo, steht ? r : 0, bremst ? r : 0, dauer]);
+    t += dauer * (d > 0);
+    if (h.dauer) teile.push([t, h.s, 0]);
+    t += h.dauer;
+    s = h.s; steht = bremst;
+  }
+  return { dauer: t, s(zeit) {
+    const m = ((zeit % t) + t) % t, [t0, s0, d, tempo, an, ab, dauer] = teile.findLast((e) => e[0] <= m), w = m - t0;
+    if (!d) return s0;
+    if (w < an) return s0 + (tempo * w * w) / (2 * an);
+    if (w > dauer - ab) return s0 + d - (tempo * (dauer - w) ** 2) / (2 * ab);
+    return s0 + tempo * (w - an / 2);
+  } };
+}
+// Ort und Richtung einer Figur: [x, z, y, Richtung x, z, gefahrene Meter] oder null, wenn sie nicht auf der Strecke ist
+export function stelle(f, zeit) {
+  if (f.fest) return f.fest;
+  const m = f.plan.s(zeit + f.start), s = m - f.ab, { l } = f.weg, um = (w) => (f.offen ? w : ((w % l) + l) % l);
+  if (f.offen && (s > l || s - f.achse < 0)) return null;
+  const a = ort(f.weg, um(s)), b = ort(f.weg, um(s - f.achse)), d = weite(b, a) || 1, u = [(a[0] - b[0]) / d, (a[1] - b[1]) / d];
+  return [(a[0] + b[0]) / 2 - u[1] * f.quer, (a[1] + b[1]) / 2 + u[0] * f.quer, (a[2] + b[2]) / 2, ...u, m];
+}
+
+// ---------- Figuren ----------
+
+const GESPANN = { // Der Fuhrmann geht links. Teile je Gefährt: [Art, Abstand hinter der Spitze, seitlicher Versatz, Achsabstand]
+  omnibus: [['pferd', 0, -0.6, 1.5], ['pferd', 0, 0.6, 1.5], ['omnibus', 4.2, 0, 2.4]],
+  kutsche: [['pferd', 0, 0, 1.5], ['kutsche', 3.2, 0, 1.8]],
+  fuhrwerk: [['pferd', 0, -0.55, 1.5], ['pferd', 0, 0.55, 1.5], ['karren', 3.6, 0, 2.2], ['mann', 1.2, -1.5, 0.3]],
+  ochsen: [['ochse', 0, -0.55, 1.4], ['ochse', 0, 0.55, 1.4], ['karren', 3.4, 0, 2.2], ['mann', 0.4, -1.4, 0.3]],
+  pflug: [['ochse', 0, -0.55, 1.4], ['ochse', 0, 0.55, 1.4], ['pflug', 2.6, 0, 1], ['mann', 5, 0, 0.3]],
+};
+const TEMPO = { omnibus: 3, kutsche: 3, fuhrwerk: 1, ochsen: 0.8, pflug: 0.6 };
+export const ZUGTAKT = 330, PERSONENZUG = 68; // Sekunden zwischen zwei Zügen je Richtung, Länge in Metern
+
+// objekte: id -> Objekt mit `p` in Metern. welt: Plan -> Meter. hoehe(q): Höhe des begehbaren Bodens
+export function belebe(daten, objekte, { welt, hoehe, haustiefe }) {
+  const zufall = wuerfel(1871), figuren = [], alle = Object.values(objekte), neu = (art, mehr) => figuren.push({ art, start: 0, ab: 0, quer: 0, achse: 0.3, ton: zufall(), groesse: 1, ...mehr });
+  const wer = () => { const z = zufall(); return z < 0.46 ? 'mann' : z < 0.9 ? 'frau' : 'kind'; };
+  const gehen = (weg, anzahl, tempo = 0.85) => { // Spaziergänger, jeder dritte in Begleitung
+    for (let i = 0; i < anzahl; i++) {
+      const plan = fahrplan(weg.l, tempo + zufall() * 0.45), start = zufall() * plan.dauer, zuZweit = zufall() < 0.35;
+      neu(wer(), { weg, plan, start, quer: zuZweit ? -0.35 : 0 });
+      if (zuZweit) neu(wer(), { weg, plan, start: start + 0.15, quer: 0.35 });
+    }
+  };
+  // Häuserzeilen als Vierecke je Teilstück. Ein Rundgang, der durch ein Haus liefe, entfällt
+  const haeuser = alle.filter((o) => o.art === 'dorf').flatMap((o) => [...o.zeilen.flatMap((z) => { const l = z.map(welt), h = versatz(l, haustiefe); return l.slice(1).map((b, i) => [l[i], b, h[i + 1], h[i]]); }), ...o.neben.map((p) => p.map(welt))])
+    .concat(alle.filter((o) => ['bau', 'dorfkirche'].includes(o.art)).map((o) => o.p)).map((p) => ({ p, m: schwerpunkt(p), r: Math.max(...p.map((q) => weite(q, schwerpunkt(p)))) }));
+  const frei = (weg) => ![-0.5, 0.5].flatMap((d) => versatz(weg.p, d)).flatMap((q, i, l) => (i ? [q, zwischen(q, l[i - 1], 0.33), zwischen(q, l[i - 1], 0.67)] : [q])).some((q) => haeuser.some(({ p, m, r }) => Math.abs(q[0] - m[0]) < r && Math.abs(q[1] - m[1]) < r && drin(q, p)));
+  const steht = (art, q, [x, z]) => { const l = Math.hypot(x, z); neu(art, { fest: [...q, hoehe(q), x / l, z / l, 0] }); };
+
+  // Stadt: rund um die Häuserblöcke und auf der Promenade zwischen den Baumreihen des Marktes
+  for (const o of alle.filter((o) => o.art === 'block')) {
+    const ring = versatz(o.p, -1.6, true), weg = strecke(zufall() < 0.5 ? [...ring, ring[0]] : [ring[0], ...[...ring].reverse()], hoehe);
+    gehen(weg, Math.round(weg.l / 26));
+  }
+  const allee = versatz(objekte.markt.p, 10.5, true);
+  gehen(strecke([...allee, allee[0]], hoehe), 26);
+  gehen(strecke([...allee].reverse().concat([allee.at(-1)]), hoehe), 14);
+  // Dörfer: vor den Häuserzeilen, die Häuser stehen auf der Seite von nachInnen()
+  for (const o of alle.filter((o) => o.art === 'dorf')) for (const z of o.zeilen) {
+    const front = strecke(versatz(z.map(welt), -1.9), () => 0);
+    if (front.l < 25) continue;
+    const weg = strecke(rundweg(front.p.map(([x, y]) => [x, y]), 0.5), hoehe);
+    if (frei(weg)) gehen(weg, Math.max(1, Math.round(front.l / 75)));
+  }
+
+  // Garnison: Posten, eine marschierende und eine angetretene Abteilung auf dem Exerzierplatz
+  for (const [x, y, ...blick] of daten.posten) steht('soldat', welt([x, y]), blick);
+  const karree = daten.abteilung.map(welt), runde = strecke([...karree, karree[0]], hoehe), marsch = fahrplan(runde.l, 1.25);
+  for (let i = 0; i < 24; i++) neu('soldat', { weg: runde, plan: marsch, ab: Math.floor(i / 3) * 1.3, quer: ((i % 3) - 1) * 0.75, gleichschritt: true });
+  const { ort: mitte, blick, reihen, spalten } = daten.antreten, m = welt(mitte);
+  for (let r = 0; r < reihen; r++) for (let i = 0; i < spalten; i++) steht('soldat', [m[0] + (i - spalten / 2) * 0.8, m[1] + r * 1.4], blick);
+  steht('soldat', [m[0], m[1] - 5], [-blick[0], -blick[1]]);
+
+  // Markt auf dem Schweinemarkt am Französischen Tor
+  for (const [x, y, ...b] of daten.stand) {
+    const q = welt([x, y]);
+    steht('stand', q, b);
+    steht('frau', [q[0], q[1] - b[1] * 1.3], b);
+    if (zufall() < 0.7) steht(wer(), [q[0] + zufall() - 0.5, q[1] + b[1] * 1.8], [-b[0], -b[1]]);
+  }
+  const kunden = daten.kunden.map(welt);
+  gehen(strecke([...kunden, kunden[0]], hoehe), 14, 0.5);
+
+  // Fuhrwerke
+  const linien = alle.flatMap((o) => (o.art === 'strasse' ? o.linien.map((l) => l.map(welt)) : ['weg', 'bruecke'].includes(o.art) ? [o.p] : []));
+  const netz = strassennetz([...linien, ...daten.strassen.map((l) => l.map(welt))]);
+  const spanne = (art, weg, plan, start) => { for (const [teil, ab, quer, achse] of GESPANN[art]) neu(teil, { weg, plan, start, ab, quer, achse, ton: zufall() }); };
+  for (const r of daten.routen) {
+    const linie = netz(welt(r.von), welt(r.nach)), weg = strecke(rundweg(linie, r.spur, Math.max(3.4, r.spur)), hoehe), tempo = TEMPO[r.art];
+    const plan = fahrplan(weg.l, tempo, 0.6, r.halt ? [{ s: 14, dauer: r.halt }, { s: weg.l / 2 + 14, dauer: r.halt }] : []);
+    for (let i = 0; i < r.anzahl; i++) spanne(r.art, weg, plan, ((i + 0.15 + (r.halt ? 0 : zufall() * 0.6)) / r.anzahl) * plan.dauer);
+  }
+
+  // Umland: Pflüger und eine Schafherde mit Schäfer auf dem Steinrausch
+  for (const f of daten.felder) {
+    const weg = strecke(rundweg(f.map(welt), 1.2, 3.4), hoehe), plan = fahrplan(weg.l, TEMPO.pflug);
+    spanne('pflug', weg, plan, zufall() * plan.dauer);
+  }
+  const weide = daten.herde.weg.map(welt), trift = strecke([...weide, weide[0]], hoehe), zieht = fahrplan(trift.l, 0.3);
+  neu('mann', { weg: trift, plan: zieht });
+  for (let i = 0; i < daten.herde.schafe; i++) neu('schaf', { weg: trift, plan: zieht, ab: 4 + zufall() * 16, quer: (zufall() - 0.5) * 12, achse: 0.8, groesse: 0.85 + zufall() * 0.3 });
+
+  // Bahn: je Richtung abwechselnd ein Personenzug mit Halt am Bahnhof und ein Kohlezug, der durchfährt
+  const bahnhof = schwerpunkt(objekte['bahnhof-mitte'].p), zuege = [];
+  for (const hin of [true, false]) {
+    const gleis = strecke(versatz(hin ? objekte.bahn.p : [...objekte.bahn.p].reverse(), 1.9), (q) => hoehe(q, 'gleis')), halt = naechste(gleis, bahnhof) + PERSONENZUG / 2;
+    const plaene = { personen: fahrplan(gleis.l + 300, 12.5, 0.35, [{ s: halt, dauer: 50 }]), kohle: fahrplan(gleis.l + 300, 12.5, 0.35) };
+    const anzahl = 2 * Math.ceil(plaene.personen.dauer / ZUGTAKT / 2), umlauf = anzahl * ZUGTAKT;
+    // Der erste Personenzug steht 20 (Gegenrichtung 185) Sekunden nach dem Laden am Bahnsteig
+    let an = 0; while (plaene.personen.s(an) < halt - 0.01) an += 1;
+    for (let i = 0; i < anzahl; i++) {
+      const art = i % 2 ? 'kohle' : 'personen', p = plaene[art], start = an - (hin ? 20 : 185) + i * ZUGTAKT;
+      const plan = { dauer: umlauf, s: (t) => { const w = ((t % umlauf) + umlauf) % umlauf; return w < p.dauer - 0.01 ? p.s(w) : gleis.l + 1e4; } }, zug = { weg: gleis, plan, start, offen: true };
+      neu('lok', { ...zug, ab: 0.6, achse: 6 });
+      neu('tender', { ...zug, ab: 8.6, achse: 4 });
+      if (art === 'kohle') for (let k = 0; k < 16; k++) neu('kohlewagen', { ...zug, ab: 15 + k * 6.6, achse: 4.4 });
+      else for (let k = 0; k < 6; k++) neu(k ? 'wagen' : 'gepaeckwagen', { ...zug, ab: 15.4 + k * 8.9, achse: 6 });
+      zuege.push({ ...zug, art, halt: art === 'personen' ? halt : null });
+    }
+  }
+  const gleis = zuege[0].weg, s = naechste(gleis, bahnhof), g = ort(gleis, s), zum = Math.sign(richtung(ort(gleis, s - 5), g)[0] * (bahnhof[1] - g[1]) - richtung(ort(gleis, s - 5), g)[1] * (bahnhof[0] - g[0]));
+  for (let i = 0; i < 16; i++) { // Reisende zwischen Empfangsgebäude und Gleis
+    const a = ort(gleis, s - 26 + i * 3.4), v = nachInnen(ort(gleis, s - 27 + i * 3.4), a), d = zum * (7 + zufall() * 3);
+    steht(wer(), [a[0] + v[0] * d, a[1] + v[1] * d], [-v[0] * zum, -v[1] * zum]);
+  }
+  // Fähren pendeln, ohne zu wenden
+  const faehren = alle.filter((o) => o.art === 'faehre').map((o) => {
+    const l = weite(...o.p), weg = l - 17, plan = fahrplan(2 * weg, 0.7, 0.2, [{ s: weg, dauer: 30 }, { s: 2 * weg - 0.01, dauer: 30 }]);
+    return { id: o.id, u: richtung(...o.p), l, m: (t) => { const w = plan.s(t); return 8.5 + (w < weg ? w : 2 * weg - w); } };
+  });
+  return { figuren, zuege, faehren };
+}
