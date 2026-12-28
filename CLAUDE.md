@@ -24,7 +24,8 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 **Koordinaten.** Alle Daten außer `hoehen.json` stehen in Pixeln des Originalscans von 1767 (x rechts, y unten), auch das Umland, dort auch negativ. `welt()` rechnet mit `meta.m_pro_px` in Meter `[x, z]` um. Höhe 0 ist der ebene Talboden, die Grabensohle liegt bei `SOHLE`. Im Umland hebt `gelaende(p)` auf die Hügel aus `hoehen.json` (Raster 100 m, ±14 km um die Tischmitte, 0 = 182 m NN, Talboden bis 190,5 m eben).
 
 **Daten.**
-- `stadt.json`: Festungsstadt innerhalb von `meta.tisch`. `umland.json`: alles außerhalb, dazu `flur`, `pfade` und `baeume`. `meta.rahmen` ist der Ausschnitt von `karte-1882.jpg` mit feinem Boden, `meta.blick` der größere Bereich, in dem sich die Kamera zentrieren lässt und Objekte stehen dürfen. An der Tischkante muss das Wasser beider Dateien zusammenpassen (Naht-Prüfung).
+- `stadt.json`: Festungsstadt innerhalb von `meta.tisch`. `umland.json`: alles außerhalb, dazu `flur`, `pfade`, `baeume` und `orte` (schwebende Ortsnamen als `[Name, x, y, Rang]`). `meta.rahmen` ist der Ausschnitt von `karte-1882.jpg` mit feinem Boden, `meta.blick` der größere Bereich, in dem sich die Kamera zentrieren lässt und Objekte stehen dürfen. An der Tischkante muss das Wasser beider Dateien zusammenpassen (Naht-Prüfung).
+- `gegenwart.json`: Hologramme, gleicher Aufbau wie `umland.json`. Die Einträge tragen zusätzlich `jahr` (daran erkennt `app.js` sie) und `ansicht` (Blickziel, Standort und Höhe der Kamera).
 - `objekte[]`: Geometrie mit `id`, `art`, `beleg` und je nach `art` weiteren Feldern. Polygone laufen im Uhrzeigersinn. `front` zählt die ersten Punkte, die einen Wall tragen, der Rest ist offene Kehle. Die Häuser einer Zeile (`zeilen`) stehen auf der Seite von `nachInnen(a, b)`, auf der Karte also rechts der Laufrichtung. Der `hinweis` in `umland.json` sagt „links“, das gilt nur bei y nach oben.
 - `hauptbauten[]`: Einträge in Liste und Infotafel. Sie verweisen über `objekte` auf Objekt-ids und über `quellen` auf das Quellenverzeichnis.
 - `fernflur.jpg`: Bodenfarben außerhalb von `meta.rahmen`, ±14 km um die Tischmitte (`FERN` in `app.js`). Innerhalb malt `flurkarte` die Farben aus `flur`. Grobe Baumkronen entstehen in `app.js`, wo das Bild Waldfarbe zeigt.
@@ -36,6 +37,10 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 **Licht und Oberflächen.** Jeder Stoff läuft durch `einbetten()`. Das ergänzt Wolkenschatten und die Umgebungsverdeckung aus dem Höhenbild, einer Draufsicht des Kartenrahmens, die nach dem Bau der Netze einmal gezeichnet wird. Im Shader stehen dann `vWelt`, `rauschen` und `umgebung(stufe)` bereit (mittlere Höhe im Umkreis von rund 2^stufe Metern). Bäume sind instanziert, ihre Form entsteht im Shader aus dem Standort. Umlandbäume wechseln ab `GROB` Metern zu einer einfachen Krone.
 
 **Rauch.** Ein `schlot` mit `rauch: true` bekommt eine stehende Rauchfahne. Sie liegt nicht in `netze`, ist also weder anklickbar noch eingefärbt.
+
+**Hologramme.** `baueHeute[art](t, o)` schreibt wie `baue` in den Topf, aber mit Farben aus `LICHT`. Die Netze liegen in `hologramme`, nicht in `netze`: ohne Schatten, Beleggrad und Höhenbild, aber anklickbar. Sie werden nach allen anderen Netzen gebaut und rufen kein `zufall()` auf. `schleier` dämpft die Landschaft dahinter, `aufbau` lässt sie beim Einschalten einmal aus dem Boden wachsen.
+
+**Schilder.** `schilder` enthält Hologramme, Ortsnamen und Nummern in der Reihenfolge ihres Vorrangs. Was ein früheres Schild überdecken würde, blendet die Zeichenschleife aus, nur das gewählte bleibt immer stehen.
 
 **Neue `art`:** Eintrag in `baue`, dazu je nach Fall `OHNE_PLAN` und die Ausnahmen in `faerbe()`, die Listen in `check.mjs` (Rahmen, Kollisionen) und `FARBEN` in `overlay.py`.
 

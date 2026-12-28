@@ -209,7 +209,7 @@ function bogenfenster(t, a, b, n, breite, sockel, hoehe) {
 
 // ---------- Stadt ----------
 
-const [daten, umland, relief] = await Promise.all(['stadt', 'umland', 'hoehen'].map(async (name) => {
+const [daten, umland, relief, gegenwart] = await Promise.all(['stadt', 'umland', 'hoehen', 'gegenwart'].map(async (name) => {
   const r = await fetch(`data/${name}.json`);
   if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
   return r.json();
@@ -232,8 +232,8 @@ const wuerfel = (saat) => () => {
 const zufall = wuerfel(1680), malzufall = wuerfel(1870);
 const eins = (liste) => liste[Math.floor(zufall() * liste.length)];
 
-const hauptbauten = [...daten.hauptbauten.map((h) => ({ ort: 'Festungsstadt Saarlouis', ...h })), ...umland.hauptbauten];
-const quellen = { ...daten.quellen, ...umland.quellen };
+const hauptbauten = [...daten.hauptbauten.map((h) => ({ ort: 'Festungsstadt Saarlouis', ...h })), ...umland.hauptbauten, ...gegenwart.hauptbauten];
+const quellen = { ...daten.quellen, ...umland.quellen, ...gegenwart.quellen };
 const [RX0, RY0, RX1, RY1] = umland.meta.rahmen, RAHMEN = rechteck(RX0, RY0, RX1, RY1);
 // Hügel: Raster über dem ebenen Talboden, im Tal überall 0. Gleiche Dreiecke wie das Netz in huegel().
 const RELIEF0 = (-(relief.n - 1) / 2) * relief.schritt;
@@ -1229,6 +1229,129 @@ pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 
   szene.add(new THREE.Points(g, stoff));
 }
 
+// ---------- Gegenwart: Fixpunkte von heute als Hologramme über dem Tal von 1870 ----------
+
+const LICHT = Object.fromEntries(Object.entries({ cyan: '#62e6ff', wasser: '#4aa8ff', hin: '#ff6a55', her: '#ffe7b0', wahl: '#ffc25c' }).map(([k, v]) => [k, new THREE.Color(v)]));
+for (const [k, c] of Object.entries(LICHT)) OBERFLAECHE.set(c, k);
+// Endquerschnitte eines Balkens von a nach b, Punkte sind hier [x, y, z]
+function enden(a, b, breite, hoehe) {
+  const d = new THREE.Vector3(...b).sub(v3.set(...a)).normalize(), s = new THREE.Vector3(d.z, 0, -d.x);
+  if (s.lengthSq() < 1e-6) s.x = 1; // senkrechter Balken
+  const o = new THREE.Vector3().crossVectors(d, s.normalize());
+  return [a, b].map((p) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => new THREE.Vector3(...p).addScaledVector(s, (i * breite) / 2).addScaledVector(o, (k * hoehe) / 2).toArray()));
+}
+function balken(t, a, b, breite, hoehe, farbe = LICHT.cyan) {
+  const [u, w] = enden(a, b, breite, hoehe);
+  for (const f of [u, w, ...u.map((_, i) => [u[i], u[(i + 1) % 4], w[(i + 1) % 4], w[i]])]) viereck(t, ...f, farbe);
+}
+// Vier Gurte, auf jeder Seite eine Strebe im Zickzack
+function fachwerk(t, a, b, breite, hoehe, felder) {
+  const [u, w] = enden(a, b, breite, hoehe), auf = (i, k) => u[i % 4].map((x, j) => x + ((w[i % 4][j] - x) * k) / felder), dick = breite / 14;
+  for (let i = 0; i < 4; i++) {
+    balken(t, u[i], w[i], dick, dick);
+    for (let k = 0; k < felder; k++) balken(t, auf(i + (k % 2), k), auf(i + 1 - (k % 2), k + 1), dick, dick);
+  }
+}
+const baueHeute = {
+  halde(t, { ecke, schritt, spalten, hoehen }) {
+    const [x0, z0] = welt(ecke), e = (k) => { const p = [x0 + (k % spalten) * schritt, z0 + Math.floor(k / spalten) * schritt]; return hoch(p, Math.max(hoehen[k], gelaende(p))); };
+    hoehen.forEach((_, k) => {
+      const q = [k, k + 1, k + spalten + 1, k + spalten];
+      if ((k + 1) % spalten && q[2] < hoehen.length && q.some((i) => hoehen[i])) viereck(t, ...q.map(e), LICHT.cyan);
+    });
+  },
+  saarpolygon(t, { p, sockel, hoehe }) { // zwei Türme im Winkel von 45 Grad, im Grundriss ein Z
+    const ecken = p.map((q, i) => hoch(q, i % 3 ? sockel + hoehe - 2 : sockel));
+    for (let i = 1; i < 4; i++) { fachwerk(t, ecken[i - 1], ecken[i], 5, 4.4, 8); balken(t, ecken[i - 1], ecken[i], 4.4, 3.8); }
+  },
+  // Umriss in Stufen [Größe, Höhe] nach oben gezogen
+  kristall(t, { p, stufen }) {
+    const c = schwerpunkt(p), ringe = stufen.map(([s, y]) => p.map((q) => hoch(zwischen(c, q, s), y)));
+    for (let k = 1; k < ringe.length; k++) p.forEach((_, i) => { const j = (i + 1) % p.length; viereck(t, ringe[k - 1][i], ringe[k - 1][j], ringe[k][j], ringe[k][i], LICHT.cyan); });
+    deckel(t, ringe.at(-1).map(([x, , z]) => [x, z]), stufen.at(-1)[1], LICHT.cyan);
+  },
+  bahnhof(t, o) {
+    baueHeute.kristall(t, o);
+    for (const b of o.bahnsteige) prisma(t, b.map(welt), 0, 1, LICHT.cyan, LICHT.cyan);
+    balken(t, ...o.zug.map((q) => hoch(welt(q), 3)), 2.9, 3.8, LICHT.her);
+  },
+  hochofen(t, { p, turm, erhitzer, kamin, band }) { // Lage nach dem Luftbild, alle Höhen vermutet
+    const m = welt(turm), q = laengsZuerst(p), b = welt(band[0]), r = richtung(b, m), sack = [m[0] + r[0] * 24, m[1] + r[1] * 24], C = LICHT.cyan;
+    prisma(t, q, 0, 16, C, C);
+    dach(t, q, 16, 7, false, C, C, true);
+    helm(t, m, [[6, 8], [6.5, 18], [7.5, 24], [5, 44], [2.5, 50], [2.5, 58]], C); // Ofen
+    fachwerk(t, hoch(m, 0), hoch(m, 78), 17, 17, 7);
+    for (const y of [46, 62, 78]) kasten(t, m, r, 21, 21, y, y + 1, C); // Bühnen
+    helm(t, m, [[1, 79], [1, 92]], C);
+    balken(t, hoch(m, 82), hoch(sack, 34), 3, 3); // Gichtgasrohr zum Staubsack
+    helm(t, sack, [[1, 6], [5, 13], [5, 28], [1.5, 35]], C);
+    for (const e of erhitzer) helm(t, welt(e), [[4.6, 0], [4.6, 36], [3.7, 39.5], [1.8, 41.5], [0, 42]], C); // Winderhitzer
+    helm(t, welt(kamin), [[3.2, 0], [2.3, 66]], C);
+    fachwerk(t, hoch(b, 10), hoch(m, 70), 5, 5, 16); // Schrägband für Koks und Erz
+  },
+  saarlauf(t, { p, breite }) { weg(t, p, breite * M, 1.2, LICHT.wasser); },
+  hafen(t, { p }) { deckel(t, p, 1.2, LICHT.wasser); },
+  autobahn(t, { linien, breite }) { // Lichtspuren, je Fahrtrichtung eine Farbe
+    for (const l of linien) weg(t, l.map(welt), breite * M, 3, l.at(-1)[0] > l[0][0] ? LICHT.hin : LICHT.her);
+  },
+  werk(t, { hallen, hoehe }) {
+    for (const h of hallen.map((h) => h.map(welt))) { const y = h.map(gelaende); prisma(t, h, Math.min(...y), Math.max(...y) + hoehe, LICHT.cyan, LICHT.cyan); }
+  },
+  siedlung(t, { haeuser, hoehe }) {
+    for (const [x, y, laenge, breite, grad] of haeuser) {
+      const m = welt([x, y]), w = (grad * Math.PI) / 180, u = [Math.cos(w), Math.sin(w)], g = gelaende(m);
+      kasten(t, m, u, laenge, breite, g, g + hoehe, LICHT.cyan);
+    }
+  },
+  windraeder(t, { raeder }) { // Rotoren im Westwind wie der Rauch der Hütte
+    raeder.forEach(([x, y, nabe, rotor], i) => {
+      const m = welt([x, y]), n = hoch(m, gelaende(m) + nabe);
+      helm(t, m, [[2.6, gelaende(m)], [1.5, n[1]]], LICHT.cyan);
+      for (let k = 0; k < 3; k++) { const w = i + (k * Math.PI * 2) / 3, r = rotor / 2; balken(t, n, [n[0] + Math.cos(w) * r * SUEDEN[0], n[1] + Math.sin(w) * r, n[2] + Math.cos(w) * r * SUEDEN[1]], 1, 3.2); }
+    });
+  },
+};
+// Durchscheinende Fläche mit hellem Rand. Eine Leuchtlinie alle `linien` Meter Höhe liest sich am Haus als Geschoss, an der Halde als Höhenlinie
+const schein = (licht, linien = 3) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { licht: { value: licht }, linien: { value: linien } },
+  vertexShader: `varying vec3 vWelt, vNormale;
+    void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWelt = w.xyz; vNormale = normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+  fragmentShader: `varying vec3 vWelt, vNormale; uniform vec3 licht; uniform float linien;
+    void main() {
+      vec3 n = normalize(vNormale), blick = cameraPosition - vWelt;
+      float rand = 1.0 - abs(dot(normalize(blick), n)), h = vWelt.y / linien, d = max(fwidth(h), 1e-5);
+      float zeile = (1.0 - smoothstep(0.0, 1.5 * d, abs(fract(h + 0.5) - 0.5))) * (1.0 - smoothstep(0.15, 0.5, d)) * step(abs(n.y), 0.99);
+      gl_FragColor = vec4(licht, (0.16 + 0.3 * rand * rand + 0.4 * zeile) * (1.0 - 0.5 * smoothstep(4000.0, 14000.0, length(blick))));
+      #include <colorspace_fragment>
+    }`,
+});
+const hologramme = [];
+for (const o of gegenwart.objekte) {
+  const t = {};
+  baueHeute[o.art](t, { ...o, p: (o.polygon ?? o.linie ?? []).map(welt) });
+  for (const [k, { pos }] of Object.entries(t)) {
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    const netz = new THREE.Mesh(g, schein(LICHT[k], o.leuchtlinien)), kanten = new THREE.EdgesGeometry(g, o.art === 'halde' ? 180 : 20); // Halde: nur der Fuß, das Relief zeigen die Höhenlinien
+    for (const [depthFunc, opacity] of [[THREE.LessEqualDepth, 0.85], [THREE.GreaterDepth, 0.2]]) // was die alte Stadt verdeckt, schimmert durch
+      netz.add(new THREE.LineSegments(kanten, new THREE.LineBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, fog: false, depthFunc, opacity })));
+    netz.renderOrder = 4;
+    for (const l of netz.children) l.renderOrder = 5;
+    netz.userData = { o, licht: LICHT[k] };
+    szene.add(netz);
+    hologramme.push(netz);
+  }
+}
+// Dämpft die Landschaft von 1870, sonst gingen die Hologramme im Tageslicht unter
+const schleier = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  transparent: true, depthTest: false, depthWrite: false, uniforms: { anteil: { value: 0 } },
+  vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  fragmentShader: 'uniform float anteil; void main() { gl_FragColor = vec4(0.03, 0.1, 0.17, anteil); }',
+}));
+schleier.renderOrder = 3;
+schleier.frustumCulled = false;
+szene.add(schleier);
+
 // ---------- Bedienung ----------
 
 const kamera = new THREE.PerspectiveCamera(38, 1, 8, 20000);
@@ -1238,34 +1361,44 @@ steuerung.listenToKeyEvents(leinwand);
 const blickauf = (ziel, von, hoehe) => ({ blick: new THREE.Vector3(...hoch(welt(ziel), 0)), ort: new THREE.Vector3(...hoch(welt(von), hoehe)) });
 const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([3500, 9000], [3000, 30500], 4700);
 
-let schmutzig = true, flug = null, gewaehlt = null;
+let schmutzig = true, flug = null, gewaehlt = null, aufbau = 0; // aufbau = Zeitpunkt, ab dem die Hologramme aus dem Boden wachsen
+steuerung.addEventListener('change', () => { schmutzig = true; }); // Das Mausrad ruft update() selbst auf, die Zeichenschleife sieht danach keine Bewegung mehr
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
 function fliege(blick, ort) {
-  flug = { t0: performance.now(), dauer: ruhig.matches ? 0 : 1100, b0: steuerung.target.clone(), o0: kamera.position.clone(), blick, ort };
+  const lage = (von, nach) => new THREE.Spherical().setFromVector3(v3.subVectors(von, nach)), s0 = lage(kamera.position, steuerung.target), s1 = lage(ort, blick);
+  s1.theta = s0.theta + Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta)); // auf dem kürzeren Weg um das Ziel schwenken
+  flug = { t0: performance.now(), dauer: ruhig.matches ? 0 : 1100, b0: steuerung.target.clone(), blick, s0, s1 };
 }
 leinwand.addEventListener('pointerdown', () => { flug = null; });
 leinwand.addEventListener('wheel', () => { flug = null; }, { passive: true });
 
+function schild(text, klasse, punkt, h) {
+  const b = $('marken').appendChild(document.createElement('b'));
+  b.textContent = text;
+  b.className = klasse;
+  return { h, b, punkt, breit: b.offsetWidth, hoch: b.offsetHeight };
+}
+const namen = umland.orte.map(([name, x, y, rang]) => { const p = welt([x, y]); return schild(name, `ort rang${rang}`, new THREE.Vector3(...hoch(p, gelaende(p) + [170, 110, 130][rang - 1]))); });
 const marken = hauptbauten.map((h, i) => {
   const kiste = new THREE.Box3();
-  for (const n of netze) if (h.objekte.includes(n.userData.o.id)) kiste.expandByObject(n);
+  for (const n of h.jahr ? hologramme : netze) if (h.objekte.includes(n.userData.o.id)) kiste.expandByObject(n);
   h.mitte = kiste.getCenter(new THREE.Vector3()).setY(0);
   h.groesse = kiste.getSize(new THREE.Vector3()).setY(0).length();
-  const b = $('marken').appendChild(document.createElement('b'));
-  b.textContent = i + 1;
   const punkt = new THREE.Vector3(h.mitte.x, kiste.max.y + 5, h.mitte.z);
   if (h.id === 'h-wall') punkt.set(...hoch(welt([6227, 1760]), 12)); // Mitte der Stadt wäre irreführend
   if (h.marke) h.mitte.copy(punkt.set(...hoch(welt(h.marke), (h.markenhoehe ?? 14) + gelaende(welt(h.marke))))).setY(0);
   h.marke = punkt;
-  return { h, b, punkt };
+  return h.jahr ? schild(h.name, 'heute', punkt, h) : schild(i + 1, '', punkt, h);
 });
+const schilder = [...marken.filter((m) => m.h.jahr), ...namen, ...marken.filter((m) => !m.h.jahr)]; // wer zuerst kommt, behält seinen Platz
 const knoepfe = hauptbauten.map((h, i) => {
   const k = document.createElement('button'), nr = document.createElement('span'), name = document.createElement('span');
   k.type = 'button';
-  nr.textContent = i + 1;
+  nr.textContent = h.jahr ?? i + 1;
   name.textContent = h.name;
   k.append(nr, name);
   k.addEventListener('click', () => waehle(h, true));
+  if (h.jahr) { $('heute').appendChild(document.createElement('li')).append(k); return k; }
   if (h.ort !== hauptbauten[i - 1]?.ort) {
     $('bauten').appendChild(document.createElement('h2')).textContent = h.ort;
     $('bauten').appendChild(document.createElement('ol')).start = i + 1;
@@ -1292,6 +1425,12 @@ function faerbe() {
       : ['land', 'umgebung', 'boden', 'hoehe'].includes(o.art) ? NEUTRAL : BELEGSTOFF[o.beleg];
   }
   $('belege').hidden = !beleg;
+  for (const n of hologramme) {
+    n.visible = $('mit-heute').checked;
+    n.material.uniforms.licht.value = gewaehlt?.objekte.includes(n.userData.o.id) ? LICHT.wahl : n.userData.licht;
+    for (const l of n.children) l.material.color = n.material.uniforms.licht.value;
+  }
+  schleier.visible = $('mit-heute').checked;
   renderer.shadowMap.needsUpdate = schmutzig = true;
 }
 
@@ -1313,6 +1452,7 @@ function waehle(h, hinfliegen) {
     return li;
   }));
   if (!hinfliegen) return;
+  if (h.ansicht) { const z = blickauf(...h.ansicht); return fliege(z.blick, z.ort); }
   const weit = h.weite ?? THREE.MathUtils.clamp(h.groesse * 2.1, 170, 1300);
   const von = kamera.position.clone().sub(steuerung.target).setY(0).normalize();
   fliege(h.mitte.clone(), h.mitte.clone().addScaledVector(von, weit * 0.78).setY(weit * 0.62));
@@ -1324,8 +1464,25 @@ function schliesse() {
 }
 $('zu').addEventListener('click', schliesse);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && gewaehlt) schliesse(); });
-for (const [id, z] of [['uebersicht', START], ['alle-orte', ALLES]]) $(id).addEventListener('click', () => { waehle(null); fliege(z.blick.clone(), z.ort.clone()); });
+for (const [id, z] of [['uebersicht', START], ['zuruecksetzen', START], ['alle-orte', ALLES]]) $(id).addEventListener('click', () => { waehle(null); fliege(z.blick.clone(), z.ort.clone()); });
 $('mit-beleg').addEventListener('change', faerbe);
+$('mit-heute').addEventListener('change', () => {
+  const an = $('mit-heute').checked;
+  $('heute').hidden = !an;
+  if (an) aufbau = performance.now();
+  if (!an && gewaehlt?.jahr) waehle(null); else faerbe();
+});
+// Kompass: NORD ist der Kamerawinkel beim Blick nach Norden
+const NORD = Math.atan2(...SUEDEN), rose = $('rose').firstElementChild;
+$('rose').addEventListener('click', () => {
+  const s = new THREE.Spherical().setFromVector3(v3.subVectors(kamera.position, steuerung.target));
+  s.theta = NORD;
+  fliege(steuerung.target.clone(), new THREE.Vector3().setFromSpherical(s).add(steuerung.target));
+});
+$('zentrieren').addEventListener('click', () => {
+  const mitte = (gewaehlt?.mitte ?? START.blick).clone().clamp(GRENZE.min, GRENZE.max);
+  fliege(mitte, kamera.position.clone().sub(steuerung.target).add(mitte));
+});
 
 // Die Karte von 1882 liegt auf dem Gelände, der Plan von 1767 darüber
 let planflaechen;
@@ -1351,9 +1508,11 @@ $('mit-plan').addEventListener('change', () => {
 
 const strahl = new THREE.Raycaster();
 function unterZeiger(e) {
-  const r = leinwand.getBoundingClientRect();
-  strahl.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), kamera);
-  return hauptVon[strahl.intersectObjects(netze.filter((n) => n.visible), false)[0]?.object.userData.o.id];
+  const r = leinwand.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const m = schilder.find(({ h, kasten: k }) => h && k && x > k[0] && x < k[2] && y > k[1] && y < k[3]);
+  if (m) return m.h;
+  strahl.setFromCamera(new THREE.Vector2((x / r.width) * 2 - 1, 1 - (y / r.height) * 2), kamera);
+  return hauptVon[strahl.intersectObjects([...netze, ...hologramme].filter((n) => n.visible), false)[0]?.object.userData.o.id];
 }
 let gedrueckt = null;
 leinwand.addEventListener('pointerdown', (e) => { gedrueckt = [e.clientX, e.clientY]; });
@@ -1426,8 +1585,16 @@ renderer.setAnimationLoop((jetzt) => {
   if (flug) {
     const s = flug.dauer ? Math.min(1, Math.max(0, (jetzt - flug.t0) / flug.dauer)) : 1, w = s * s * (3 - 2 * s);
     steuerung.target.lerpVectors(flug.b0, flug.blick, w);
-    kamera.position.lerpVectors(flug.o0, flug.ort, w);
+    const { s0, s1 } = flug, lerp = THREE.MathUtils.lerp;
+    kamera.position.setFromSphericalCoords(lerp(s0.radius, s1.radius, w), lerp(s0.phi, s1.phi, w), lerp(s0.theta, s1.theta, w)).add(steuerung.target);
     if (s === 1) flug = null;
+    schmutzig = true;
+  }
+  if (aufbau) {
+    const s = ruhig.matches ? 1 : THREE.MathUtils.clamp((jetzt - aufbau) / 1500, 0.001, 1), w = 1 - (1 - s) ** 3;
+    for (const n of hologramme) n.scale.y = w;
+    schleier.material.uniforms.anteil.value = 0.45 * w;
+    if (s === 1) aufbau = 0;
     schmutzig = true;
   }
   steuerung.target.clamp(GRENZE.min, GRENZE.max);
@@ -1463,13 +1630,20 @@ renderer.setAnimationLoop((jetzt) => {
   schattenNach(steuerung.target, abstand);
   renderer.render(szene, kamera);
   const { clientWidth: b, clientHeight: h } = leinwand;
-  const belegt = [];
-  for (const m of marken) { // was eine andere Nummer überdecken würde, entfällt, bis man näher kommt
+  rose.style.transform = `rotate(${steuerung.getAzimuthalAngle() - NORD}rad)`;
+  const belegt = [], heute = $('mit-heute').checked;
+  for (const m of schilder) { // was ein anderes Schild überdecken würde, entfällt, bis man näher kommt
     v.copy(m.punkt).project(kamera);
-    const x = ((v.x + 1) / 2) * b, y = ((1 - v.y) / 2) * h;
-    m.b.hidden = v.z > 1 || (m.h !== gewaehlt && belegt.some(([p, q]) => Math.abs(p - x) < 20 && Math.abs(q - y) < 18));
-    if (!m.b.hidden) belegt.push([x, y]);
+    const x = ((v.x + 1) / 2) * b, y = ((1 - v.y) / 2) * h, k = [x - m.breit / 2, y - m.hoch, x + m.breit / 2, y];
+    const weg = v.z > 1 || k[3] < 0 || (m.h?.jahr && !heute) || (m.h !== gewaehlt && belegt.some((n) => k[0] < n[2] - 3 && k[2] > n[0] + 3 && k[1] < n[3] - 3 && k[3] > n[1] + 3));
+    m.b.hidden = weg;
+    m.kasten = weg ? null : k;
+    if (weg) continue;
+    belegt.push(k);
     m.b.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    if (m.h && !m.h.jahr) continue;
+    v.copy(m.punkt).setY(gelaende([m.punkt.x, m.punkt.z])).project(kamera); // Faden bis zum Boden
+    m.b.style.setProperty('--faden', `${Math.max(0, ((1 - v.y) / 2) * h - y)}px`);
   }
 });
 $('meldung').hidden = true;

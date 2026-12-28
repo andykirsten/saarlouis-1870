@@ -5,6 +5,8 @@ Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Frau
 - Festung mit Wällen, Gräben und Toren nach dem Plan von 1767, Umland nach den Messtischblättern von 1882
 - 45 Orte und Bauten mit Beschreibung, Datierung und Quellen
 - Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
+- Zehn Fixpunkte der Gegenwart als zuschaltbare Hologramme, vom Hauptbahnhof (1909) über Ford-Hochhaus, Hochöfen und neuen Saarlauf bis zum Saarpolygon auf der Bergehalde
+- Schwebende Ortsnamen und ein Kompass, der nach Norden dreht, zentriert und die Ansicht zurücksetzt
 - Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
 
 ## Starten
@@ -24,6 +26,7 @@ Danach <http://localhost:8000> öffnen. Ziehen dreht, das Mausrad zoomt, die Pfe
 | `index.html`, `app.js` | Oberfläche und Modell |
 | `data/stadt.json` | Festungsstadt: Grundrisse, Bauten, Quellen |
 | `data/umland.json` | Nachbarorte, Saar, Straßen, Bahn, Fluren |
+| `data/gegenwart.json` | Hologramme der Gegenwart mit Beschreibungen und Quellen |
 | `data/hoehen.json` | Höhenraster bis 14 km um die Stadt |
 | `data/fernflur.jpg` | Wald, Wiesen, Felder und Straßen außerhalb des Kartenrahmens |
 | `tools/check.mjs` | Prüft die Modelldaten: `node tools/check.mjs` |
@@ -38,6 +41,8 @@ Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
 - Die Höhen von Wall und Graben sind von der Schwesterfestung Neuf-Brisach übertragen, für Saarlouis also nicht belegt.
 - Im Umland sind Abweichungen von 10 bis 25 Metern möglich.
 - Außerhalb des Kartenrahmens sind Orte, Gewässer, Wald und Wiesen vereinfacht. Wo keine Karte von 1882 vorlag, gelten die heutigen Waldgrenzen.
+- Die Hologramme sind eine Auswahl. Lagen und Umrisse sind belegt, mehrere Höhen vermutet.
+- Das Schloss Beaumarais fehlt. Es stand 1870 am Platz des heutigen Ford-Hochhauses.
 - Das Fort Rauch zwischen Stadt und Lisdorf fehlt, weil die Karte von 1882 es nicht mehr zeigt.
 
 ## Quellen und Lizenzen
@@ -48,8 +53,8 @@ Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
 | `data/karte-1882.jpg` | Messtischblätter [6606 Saarlouis](https://www.deutschefotothek.de/documents/obj/71057033) und [6706 Ludweiler](https://www.deutschefotothek.de/documents/obj/71057066), SLUB / Deutsche Fotothek, zusammengesetzt, gedreht und eingepasst | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de) |
 | `data/fernflur.jpg` | aus denselben Messtischblättern und [6605 Gr. Hemmersdorf](https://www.oldmapsonline.org/map/slub/10000522), SLUB / Deutsche Fotothek, berechnet und ergänzt; Waldgrenzen außerhalb der Blätter von OpenStreetMap | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de), ODbL |
 | `data/grosser-markt-1900.jpg` | [Großer Markt um 1900](https://commons.wikimedia.org/wiki/File:Saarlouis_Gro%C3%9Fer_Markt_1900.jpg), Wikimedia Commons | gemeinfrei |
-| Lage, Maßstab und erhaltene Bauten | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright) | ODbL |
-| Höhen der Hügel | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), vergröbert | siehe Link |
+| Lage, Maßstab, erhaltene Bauten und Umrisse der Hologramme | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright) | ODbL |
+| Höhen der Hügel und der Bergehalde | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), vergröbert | siehe Link |
 | Höhen in Neuf-Brisach | [IGN](https://geoservices.ign.fr/) | siehe Link |
 | `data/texturen/` | [Poly Haven](https://polyhaven.com/textures) | CC0 |
 | `three/` | three.js | [MIT](three/LICENSE) |

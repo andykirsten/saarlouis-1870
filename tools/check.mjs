@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 
 const lies = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), 'utf8'));
-const stadt = lies('stadt'), umland = lies('umland'), relief = lies('hoehen');
+const stadt = lies('stadt'), umland = lies('umland'), gegenwart = lies('gegenwart'), relief = lies('hoehen');
 const { meta } = stadt, M = meta.m_pro_px;
 const fehler = [];
 const pruefe = (ok, text) => { if (!ok) fehler.push(text); };
@@ -24,14 +24,15 @@ const drin = ([x, y], p) => p.reduce((innen, [ax, ay], i) => {
   return (ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !innen : innen;
 }, false);
 
-// Umrisse, Ausgangsdaten und Listeneinträge beider Dateien
+// Umrisse, Ausgangsdaten und Listeneinträge aller drei Dateien. Hologramme dürfen bis an den Rand des Geländes reichen
+const rand = ((relief.n - 1) / 2) * relief.schritt / M, mx = (meta.tisch[0] + meta.tisch[2]) / 2, my = (meta.tisch[1] + meta.tisch[3]) / 2;
 const ids = new Set();
-for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.meta.blick]])
+for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.meta.blick], [gegenwart, [mx - rand, my - rand, mx + rand, my + rand]]])
   for (const o of datei.objekte) {
     pruefe(!ids.has(o.id), `${o.id}: doppelte id`);
     ids.add(o.id);
     pruefe(BELEGE.includes(o.beleg), `${o.id}: Beleggrad fehlt`);
-    const p = o.polygon ?? o.linie ?? [];
+    const p = o.polygon ?? o.linie ?? (datei === gegenwart ? [...(o.linien ?? []), ...(o.hallen ?? []), o.haeuser ?? [], o.raeder ?? [], o.ecke ? [o.ecke] : []].flat() : []);
     pruefe(p.length || o.linien?.length || o.zeilen?.length, `${o.id}: ohne Geometrie`);
     // Boden, Saar, Bahn, Straßen und Bäche laufen absichtlich über den Kartenrand hinaus
     if (!['boden', 'saar', 'bahn'].includes(o.art)) pruefe(p.every(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1), `${o.id}: Punkt außerhalb des Rahmens`);
@@ -41,7 +42,7 @@ for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.me
       for (let j = i + 2; j < p.length; j++)
         if (kreuzen(p[i], p[i + 1], p[j], p[(j + 1) % p.length])) fehler.push(`${o.id}: Kanten ${i} und ${j} kreuzen sich`);
   }
-const quellen = { ...stadt.quellen, ...umland.quellen }, hauptbauten = [...stadt.hauptbauten, ...umland.hauptbauten];
+const quellen = { ...stadt.quellen, ...umland.quellen, ...gegenwart.quellen }, hauptbauten = [...stadt.hauptbauten, ...umland.hauptbauten, ...gegenwart.hauptbauten];
 for (const h of hauptbauten) {
   pruefe(BELEGE.includes(h.beleg), `${h.id}: Beleggrad fehlt`);
   pruefe(h.quellen.length && h.quellen.every((q) => quellen[q]), `${h.id}: Quelle fehlt`);
@@ -147,6 +148,20 @@ const naht = [['Nord', x0, x1, (s, d) => [s, y0 + d]], ['West', y0, y1, (s, d) =
   pruefe(falsch * 2 * M < 8, `Naht ${name}: Ufer weichen zusammen ${(falsch * 2 * M).toFixed(1)} m voneinander ab`);
   return `${name} ${(nass * 2 * M).toFixed(0)} m Wasser, ${(falsch * 2 * M).toFixed(1)} m versetzt`;
 });
+// Gegenwart: Blickziele im erreichbaren Bereich, vollständiges Haldenraster und das Saarpolygon obenauf
+for (const { id, jahr, ansicht } of gegenwart.hauptbauten) {
+  const [bx0, by0, bx1, by1] = umland.meta.blick, [zx1, zy1] = ansicht?.[0] ?? [];
+  pruefe(jahr && zx1 >= bx0 && zx1 <= bx1 && zy1 >= by0 && zy1 <= by1, `${id}: Jahr oder Blickziel fehlt oder liegt außerhalb`);
+}
+const halde = gegenwart.objekte.find((o) => o.art === 'halde'), polygon = gegenwart.objekte.find((o) => o.art === 'saarpolygon');
+pruefe(halde.hoehen.length % halde.spalten === 0, 'Halde: Raster unvollständig');
+for (const [x, y] of polygon.linie) {
+  const [i, j] = [x - halde.ecke[0], y - halde.ecke[1]].map((v) => Math.round((v * M) / halde.schritt)), h = halde.hoehen[j * halde.spalten + i];
+  pruefe(Math.abs(h - polygon.sockel) < 6, `Saarpolygon: Halde dort ${h} m statt ${polygon.sockel} m`);
+}
+// Jeder Ortsname schwebt über Häusern
+const hausecken = [...umland.objekte.flatMap((o) => o.zeilen ?? []), ...stadt.objekte.map((o) => o.polygon ?? [])].flat();
+for (const [name, ...q] of umland.orte) pruefe(hausecken.some((e) => weite(e, q) * M < 400), `${name}: kein Haus im Umkreis von 400 m`);
 pruefe(relief.hoehen.length === relief.n ** 2 && relief.hoehen.every((h) => h >= 0), 'hoehen.json: Raster unvollständig');
 
 console.log(`${ids.size} Objekte, ${hauptbauten.length} Listeneinträge, ${haeuser} Häuserzeilen und Einzelbauten im Umland`);
