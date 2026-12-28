@@ -354,7 +354,8 @@ const baue = {
       s += l;
     }
   },
-  dorf, dorfkirche, torbau, faehre, friedhof, fernorte,
+  dorf, torbau, faehre, friedhof, fernorte,
+  dorfkirche(t, o) { heben(t, Math.max(0, gelaende(welt(o.turm)) - 0.2), () => dorfkirche(t, o)); },
   hoehe(t, o) { huegel(t, (m) => drin(m, o.p)); },
   schlot(t, { p, hoehe }) {
     const r = weite(p[0], p[1]) / 2;
@@ -1210,10 +1211,10 @@ pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 
 
 const kamera = new THREE.PerspectiveCamera(38, 1, 8, 20000);
 const steuerung = new OrbitControls(kamera, leinwand);
-Object.assign(steuerung, { enableDamping: true, dampingFactor: 0.09, minDistance: 18, maxDistance: 4500, keyPanSpeed: 30, screenSpacePanning: false, zoomToCursor: true });
+Object.assign(steuerung, { enableDamping: true, dampingFactor: 0.09, minDistance: 18, maxDistance: 7000, keyPanSpeed: 30, screenSpacePanning: false, zoomToCursor: true });
 steuerung.listenToKeyEvents(leinwand);
 const blickauf = (ziel, von, hoehe) => ({ blick: new THREE.Vector3(...hoch(welt(ziel), 0)), ort: new THREE.Vector3(...hoch(welt(von), hoehe)) });
-const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([7000, 300], [6700, 14900], 2850);
+const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([3500, 9000], [3000, 30500], 4700);
 
 let schmutzig = true, flug = null, gewaehlt = null;
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
@@ -1257,7 +1258,7 @@ for (const [text, farbe] of Object.values(BELEGE)) {
 }
 $('belege').appendChild(document.createElement('li')).textContent = 'Die Farbe gilt für Lage und Grundriss, bei Wohnblöcken und Dörfern für die Häuserzeilen. Höhen sind meist aus Neuf-Brisach übertragen oder aus Fotos geschätzt.';
 
-const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'saar', 'strasse', 'bach', 'teich', 'bahn', 'friedhof'];
+const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'bahn', 'friedhof']; // Saar, Bäche und Straßen verdeckt die Karte selbst, außerhalb bleiben sie sichtbar
 function faerbe() {
   const beleg = $('mit-beleg').checked, plan = $('mit-plan').checked;
   for (const n of netze) {
@@ -1321,7 +1322,7 @@ function legeAus(datei, x0, y0, x1, y1, teile, hoehe) {
   return n;
 }
 $('mit-plan').addEventListener('change', () => {
-  planflaechen ??= [legeAus('plan-1767', X0, Y0, X1, Y1, [1, 1], 0.2), legeAus('karte-1882', RX0, RY0, RX1, RY1, [175, 178], 0.05)];
+  planflaechen ??= [legeAus('plan-1767', X0, Y0, X1, Y1, [1, 1], 0.7), legeAus('karte-1882', RX0, RY0, RX1, RY1, [175, 178], 0.5)];
   for (const n of planflaechen) n.visible = $('mit-plan').checked;
   faerbe();
 });

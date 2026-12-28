@@ -109,6 +109,10 @@ for (const o of umland.objekte) {
   });
 }
 
+// Kein Einzelbau in einer Häuserzeile
+const zeilen = umland.objekte.filter((o) => o.art === 'dorf').flatMap((o) => o.zeilen.map((linie, i) => [`${o.id} ${i}`, vieleck({ linie, tiefe: umland.meta.haustiefe })]));
+for (const o of umland.objekte.filter((o) => ['bau', 'dorfkirche'].includes(o.art))) for (const [name, p] of zeilen) pruefe(!p.some((q) => drin(q, o.polygon)), `${name}: steht in ${o.id}`);
+
 // Gewässer: Ellbach und Prims münden in die Saar, der Hüttenkanal zweigt von der Prims ab und kehrt zu ihr zurück
 const prims = nach('prims').linien[0], kanal = nach('prims-kanal').linien[0];
 for (const [name, l] of [['Ellbach', nach('baeche').linien[0]], ['Prims', prims]]) pruefe(imWasser(l.at(-1)) && !imWasser(l.at(-2)) && weite(l.at(-1), l.at(-2)) * M < 10, `${name}: letztes Stück muss von der Böschungskante in die Saar führen`);

@@ -1,9 +1,9 @@
 # Saarlouis 1870
 
-Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Fraulautern und Lisdorf, wie sie zwischen 1870 und 1887 ausgesehen haben könnten. Privates Hobbyprojekt, gebaut mit [three.js](https://threejs.org/) aus historischen Karten und öffentlichen Quellen.
+Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Fraulautern, Lisdorf, Ensdorf, Wallerfangen, Beaumarais, Picard und Neuforweiler, wie sie zwischen 1870 und 1887 ausgesehen haben könnten. Privates Hobbyprojekt, gebaut mit [three.js](https://threejs.org/) aus historischen Karten und öffentlichen Quellen.
 
 - Festung mit Wällen, Gräben und Toren nach dem Plan von 1767, Umland nach den Messtischblättern von 1882
-- 33 Orte und Bauten mit Beschreibung, Datierung und Quellen
+- 44 Orte und Bauten mit Beschreibung, Datierung und Quellen
 - Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
 - Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
 
