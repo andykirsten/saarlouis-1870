@@ -26,7 +26,7 @@ const drin = ([x, y], p) => p.reduce((innen, [ax, ay], i) => {
 
 // Umrisse, Ausgangsdaten und Listeneinträge beider Dateien
 const ids = new Set();
-for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.meta.rahmen]])
+for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.meta.blick]])
   for (const o of datei.objekte) {
     pruefe(!ids.has(o.id), `${o.id}: doppelte id`);
     ids.add(o.id);
@@ -108,6 +108,12 @@ for (const o of umland.objekte) {
     pruefe(g > 4.6, `${o.id} ${i}: ${g.toFixed(1)} m neben der Gleismitte`);
   });
 }
+
+// Gewässer: Ellbach und Prims münden in die Saar, der Hüttenkanal zweigt von der Prims ab und kehrt zu ihr zurück
+const prims = nach('prims').linien[0], kanal = nach('prims-kanal').linien[0];
+for (const [name, l] of [['Ellbach', nach('baeche').linien[0]], ['Prims', prims]]) pruefe(imWasser(l.at(-1)) && !imWasser(l.at(-2)) && weite(l.at(-1), l.at(-2)) * M < 10, `${name}: letztes Stück muss von der Böschungskante in die Saar führen`);
+for (const l of [prims, kanal]) pruefe(l.slice(2).every((c, i) => (l[i + 1][0] - l[i][0]) * (c[0] - l[i + 1][0]) + (l[i + 1][1] - l[i][1]) * (c[1] - l[i + 1][1]) > 0), 'Prims oder Hüttenkanal: Linie läuft zurück');
+for (const q of [kanal[0], kanal.at(-1)]) pruefe(Math.min(...prims.slice(1).map((b, i) => abstand(q, prims[i], b))) * M < 10, `Hüttenkanal: Ende ${q} liegt nicht an der Prims`);
 
 // Friedhof: die Kapelle steht darauf, sonst kein Haus und keine Straße. Der Steinrausch war 1882 unbebaut
 const ecken = (o) => (o.art === 'dorf' ? [...o.zeilen.map((linie) => vieleck({ linie, tiefe: umland.meta.haustiefe })), ...o.neben] : ['bau', 'dorfkirche'].includes(o.art) ? [o.polygon] : []);

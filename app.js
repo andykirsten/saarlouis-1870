@@ -332,7 +332,15 @@ const baue = {
     for (const l of ufer) profil(t, l.map(welt), [[0, SOHLE + 0.1], [-1.8, SOHLE + 1.25, F.schlick], [-7.4, -0.05, F.gras], [-9.5, 0.08, F.gras]]);
   },
   teich(t, { p }) { deckel(t, p, 0.12, F.wasser); },
-  bach(t, { linien, breite }) { for (const l of linien) weg(t, l.map(welt), breite * M, 0.1, F.wasser); },
+  bach(t, { linien, breite }) {
+    for (const l of linien.map((l) => l.map(welt))) {
+      const [a, b] = l.slice(-2), muendet = Object.values(objekte).some((o) => o.art === 'saar' && drin(b, o.p));
+      weg(t, muendet ? l.slice(0, -1) : l, breite * M, 0.1, F.wasser);
+      if (!muendet) continue;
+      const v = nachInnen(a, b).map((w) => (w * breite * M) / 2), e = ([x, z], s, y) => [x + v[0] * s, y, z + v[1] * s]; // das letzte Stück läuft die Böschung hinab
+      viereck(t, e(a, -1, 0.1), e(b, -1, SOHLE + 0.3), e(b, 1, SOHLE + 0.3), e(a, 1, 0.1), F.wasser);
+    }
+  },
   strasse(t, { linien, breiten }) { linien.forEach((l, i) => weg(t, l.map(welt), breiten[i], 0.25, F.weg)); },
   bahn(t, { p }) {
     profil(t, p, [[-6.5, 0], [-4.6, 0.7, F.schotter], [4.6, 0.7, F.schotter], [6.5, 0, F.gras]]);
@@ -940,14 +948,13 @@ function einbetten(m) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWelt; uniform sampler2D rauschen, hoehenbild;
       vec2 hoehenort() { return vec2(vWelt.x - ${HOEHENMITTE[0].toFixed(1)}, ${HOEHENMITTE[1].toFixed(1)} - vWelt.z) / ${HOEHENMASS.toFixed(1)} + 0.5; }
-      float umgebung(float stufe) { // mittlere Höhe im Umkreis, vier Abtastungen gegen Treppen
-        vec2 o = hoehenort(), d = vec2(0.35 * exp2(stufe) / ${HOEHENPUNKTE.toFixed(1)}, 0.0);
-        return 0.25 * (textureLod(hoehenbild, o + d.xy, stufe).r + textureLod(hoehenbild, o - d.xy, stufe).r + textureLod(hoehenbild, o + d.yx, stufe).r + textureLod(hoehenbild, o - d.yx, stufe).r);
+      float umgebung(float stufe) { // mittlere Höhe im Umkreis, vier Abtastungen gegen Treppen. Außerhalb des Bildes die eigene Höhe
+        vec2 o = hoehenort(), innen = step(abs(o - 0.5), vec2(0.49)), d = vec2(0.35 * exp2(stufe) / ${HOEHENPUNKTE.toFixed(1)}, 0.0);
+        return mix(vWelt.y, 0.25 * (textureLod(hoehenbild, o + d.xy, stufe).r + textureLod(hoehenbild, o - d.xy, stufe).r + textureLod(hoehenbild, o + d.yx, stufe).r + textureLod(hoehenbild, o - d.yx, stufe).r), innen.x * innen.y);
       }`).replace('#include <aomap_fragment>', `#include <aomap_fragment>
-      vec2 innen = step(abs(hoehenort() - 0.5), vec2(0.49));
       float zu = 0.0;
       for (float stufe = 1.0; stufe < 4.5; stufe++) zu += clamp((umgebung(stufe) - vWelt.y) / (exp2(stufe) * ${(HOEHENMASS / HOEHENPUNKTE).toFixed(3)}), 0.0, 1.0);
-      float frei = 0.3 + 0.7 * exp(-0.8 * zu * innen.x * innen.y), wolken = 1.0 - 0.3 * smoothstep(0.47, 0.62, texture2D(rauschen, vWelt.xz / 5200.0).r * 0.7 + texture2D(rauschen, vWelt.xz / 1300.0).g * 0.3);
+      float frei = 0.3 + 0.7 * exp(-0.8 * zu), wolken = 1.0 - 0.3 * smoothstep(0.47, 0.62, texture2D(rauschen, vWelt.xz / 5200.0).r * 0.7 + texture2D(rauschen, vWelt.xz / 1300.0).g * 0.3);
       reflectedLight.indirectDiffuse *= frei; reflectedLight.indirectSpecular *= frei;
       reflectedLight.directDiffuse *= mix(1.0, frei, 0.25) * wolken; reflectedLight.directSpecular *= wolken;`);
   };
@@ -1388,7 +1395,7 @@ function verfeinere() {
   male(mittel.texture, 1, null);
 }
 
-const GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(RAHMEN[0], 0)), new THREE.Vector3(...hoch(RAHMEN[2], 0)));
+const [ECKE0, , ECKE1] = rechteck(...umland.meta.blick), GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(ECKE0, 0)), new THREE.Vector3(...hoch(ECKE1, 0)));
 const v = new THREE.Vector3(), HOEHE_MIN = 13;
 renderer.setAnimationLoop((jetzt) => {
   const dauer = jetzt - zuletzt;
