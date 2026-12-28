@@ -78,6 +78,12 @@ const amTor = (punkte['ravelin-9'][3][0] - punkte['tenaille-8'][2][0]) * M;
 const grabenMittel = bastion.reduce((a, b) => a + b) / bastion.length;
 pruefe(Math.abs(grabenMittel - 36) < 7, `Hauptgraben vor den Bastionen ${grabenMittel.toFixed(1)} m statt rund 36 m`);
 
+// Vorgraben: app.js schneidet ihn aus der Landfläche, dazu muss er mit ganzer Breite in genau einer liegen
+for (const o of stadt.objekte.filter((o) => o.art === 'vorgraben')) {
+  const um = stadt.objekte.filter((l) => l.art === 'land' && o.linie.every((q) => drin(q, l.polygon) && l.polygon.every((a, i, r) => abstand(q, a, r[(i + 1) % r.length]) > o.breite / 2)));
+  pruefe(um.length === 1, `${o.id}: liegt nicht ganz in einer Landfläche`);
+}
+
 // Karte von 1882 gegen erhaltene Bauten, vor dem Entzerren gemessen
 const karte = umland.meta.kontrollen.map((k) => weite(k.karte, k.heute) * M), karteMittel = karte.reduce((a, b) => a + b) / karte.length;
 pruefe(karteMittel < 25, `Karte von 1882: im Mittel ${karteMittel.toFixed(1)} m neben erhaltenen Bauten statt unter 25 m`);

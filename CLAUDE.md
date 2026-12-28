@@ -31,13 +31,17 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 - Drei Arten tragen Besonderheiten: `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt alle Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
 - `umland.json` hat Zeilen mit bis zu 237.000 Zeichen: per Skript auswerten, nicht ganz einlesen.
 
-**Von der Art zur Geometrie.** `baue[art](t, o)` schreibt Dreiecke in den Topf `t`, getrennt nach Oberfläche. `insBild()` macht daraus je Oberfläche ein Netz. Die Oberfläche ergibt sich in `OBERFLAECHE` aus der **Identität** des Farbobjekts: Konstanten aus `F`, `ZIEGEL` und `PUTZ` übergeben, ein neues `THREE.Color` landet ohne Textur in `schlicht`.
+**Von der Art zur Geometrie.** `baue[art](t, o)` schreibt Dreiecke in den Topf `t`, getrennt nach Oberfläche. `insBild()` macht daraus je Oberfläche ein Netz. Die Oberfläche ergibt sich in `OBERFLAECHE` aus der **Identität** des Farbobjekts: Konstanten aus `F`, `ZIEGEL` und `PUTZ` übergeben, ein neues `THREE.Color` landet ohne Textur in `schlicht`. Netze ab 10.000 Dreiecken teilt `stuecke()` in Kacheln von 4 km.
+
+**Licht und Oberflächen.** Jeder Stoff läuft durch `einbetten()`. Das ergänzt Wolkenschatten und die Umgebungsverdeckung aus dem Höhenbild, einer Draufsicht des Kartenrahmens, die nach dem Bau der Netze einmal gezeichnet wird. Im Shader stehen dann `vWelt`, `rauschen` und `umgebung(stufe)` bereit (mittlere Höhe im Umkreis von rund 2^stufe Metern). Bäume sind instanziert, ihre Form entsteht im Shader aus dem Standort. Umlandbäume wechseln ab `GROB` Metern zu einer einfachen Krone.
 
 **Neue `art`:** Eintrag in `baue`, dazu je nach Fall `OHNE_PLAN` und die Ausnahmen in `faerbe()`, die Listen in `check.mjs` (Rahmen, Kollisionen) und `FARBEN` in `overlay.py`.
 
-**Zufall.** `zufall()` hat einen festen Startwert, und die Reihenfolge der Aufrufe zählt. Ein eingefügtes Objekt oder ein zusätzlicher Aufruf kann alle danach erzeugten Häuser, Bäume und Äcker verändern.
+**Zufall.** `zufall()` hat einen festen Startwert, und die Reihenfolge der Aufrufe zählt. Ein eingefügtes Objekt oder ein zusätzlicher Aufruf kann alle danach erzeugten Häuser, Bäume und Äcker verändern. Gezeichnete Bilder und Verzierungen nehmen deshalb `malzufall()`.
 
-**Zeichnen nur bei Bedarf.** Nach jeder sichtbaren Änderung `schmutzig = true` setzen, bei geänderten Schattenwerfern auch `renderer.shadowMap.needsUpdate = true`.
+**Zeichnen nur bei Bedarf.** Nach jeder sichtbaren Änderung `schmutzig = true` setzen, bei geänderten Schattenwerfern auch `renderer.shadowMap.needsUpdate = true`. Ruht die Kamera, mittelt `verfeinere()` noch `STUFEN` leicht versetzte Bilder zum Standbild, danach steht die Grafik still. Dauerhafte Bewegung in der Szene würde beides aushebeln.
+
+**Leistung.** Richtwert auf einer integrierten Grafik: unter 12 ms je Bild, unter 16 ms mit neuen Schatten, unter 2 s Ladezeit. Mit `EXT_disjoint_timer_query_webgl2` unter Dauerlast und bei sichtbarem Fenster messen, sonst verfälschen Takt und Drosselung das Ergebnis.
 
 ## Regeln für Inhalte
 
