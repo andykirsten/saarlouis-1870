@@ -1,0 +1,1143 @@
+import * as THREE from 'three';
+import { OrbitControls } from './three/OrbitControls.js';
+
+const $ = (id) => document.getElementById(id);
+const BELEGE = {
+  belegt: ['Belegt durch Foto, Grundriss oder erhaltenen Bau', '#3f7a55'],
+  plan: ['Aus dem Plan von 1767', '#5b8fbd'],
+  karte: ['Aus der Karte von 1882', '#7a68ab'],
+  analogie: ['Analogie zu Neuf-Brisach', '#dba843'],
+  vermutet: ['Vermutet', '#b8402f'],
+};
+const F = Object.fromEntries(Object.entries({
+  wiese: '#848f5f', graben: '#76834f', gras: '#6c7b4c', pflaster: '#a79d8b', sand: '#b5a888', mauer: '#a8977d', weg: '#bfb294',
+  wasser: '#5e8f92', holz: '#4a3324', schiefer: '#5c6470', putz: '#dccfb2', sandstein: '#b7a182', quader: '#c0b395',
+  kamin: '#94705f', dunkel: '#3b342c', nische: '#93805f', stamm: '#5b4632', krone: '#566b3b', haube: '#4d555f', hof: '#a99a78', latten: '#8a745c', tor: '#6f5a45', backstein: '#a0705a', schotter: '#8f887c', flur: '#ffffff',
+}).map(([k, v]) => [k, new THREE.Color(v)]));
+const ZIEGEL = ['#7d5244', '#845a4a', '#6f4b3f', '#806254', '#684a40'].map((c) => new THREE.Color(c));
+const PUTZ = ['#ded5c0', '#d3c5a6', '#e2dccd', '#c8bca3', '#d4c4b0'].map((c) => new THREE.Color(c));
+const SOHLE = -5;
+// Oberfläche je Farbe. Kachelmaße in Metern, die Bilder (Poly Haven, CC0) sind auf Helligkeit 0,5 normiert
+const KACHEL = { ziegel: [2.6, 2.6], schiefer: [3, 2.07], putz: [3.2, 3.2], stein: [3, 3], pflaster: [2, 2], gras: [4, 4], acker: [4, 4], weg: [4, 4], wasser: [30, 30], flur: [4, 4], backstein: [1.04, 1], bretter: [1.6, 3.2] };
+const OBERFLAECHE = new Map([
+  ...ZIEGEL.map((c) => [c, 'ziegel']), ...PUTZ.map((c) => [c, 'putz']),
+  ...Object.entries({
+    wiese: 'gras', graben: 'gras', gras: 'gras', pflaster: 'pflaster', sand: 'weg', hof: 'weg', weg: 'weg', mauer: 'stein', sandstein: 'stein',
+    quader: 'stein', kamin: 'backstein', backstein: 'backstein', latten: 'bretter', tor: 'bretter', schotter: 'weg', flur: 'flur', schiefer: 'schiefer', haube: 'schiefer', wasser: 'wasser',
+  }).map(([k, name]) => [F[k], name]),
+]);
+
+// ---------- Geometrie: Punkte sind [x, z] in Metern, Flächen landen als Dreiecke in einem Topf je Oberfläche ----------
+
+// UV in Metern: waagerecht und in Falllinie der Fläche, damit Ziegelreihen parallel zur Traufe laufen
+function kachelUV(a, b, c, [breite, hoehe]) {
+  const [ux, uy, uz, vx, vy, vz] = [0, 1, 2].map((i) => b[i] - a[i]).concat([0, 1, 2].map((i) => c[i] - a[i]));
+  const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, w = Math.hypot(nx, nz), steil = w / Math.hypot(w, ny);
+  if (!(steil > 0.3)) return [a, b, c].map((p) => [p[0] / breite, p[2] / hoehe]);
+  return [a, b, c].map((p) => [(p[0] * nz - p[2] * nx) / w / breite, p[1] / steil / hoehe]);
+}
+function dreieck(t, a, b, c, farbe, uv, bild = 'fassade') {
+  const name = uv ? bild : OBERFLAECHE.get(farbe) ?? 'schlicht';
+  const topf = (t[name] ??= { pos: [], uv: [], farbe: [] });
+  topf.pos.push(...a, ...b, ...c);
+  topf.farbe.push(farbe.r, farbe.g, farbe.b, farbe.r, farbe.g, farbe.b, farbe.r, farbe.g, farbe.b);
+  topf.uv.push(...(uv ?? kachelUV(a, b, c, KACHEL[name] ?? [1, 1])).flat());
+}
+function viereck(t, a, b, c, d, farbe, uv, bild) {
+  dreieck(t, a, b, c, farbe, uv && [uv[0], uv[1], uv[2]], bild);
+  dreieck(t, a, c, d, farbe, uv && [uv[0], uv[2], uv[3]], bild);
+}
+const hoch = ([x, z], y) => [x, y, z];
+const weite = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const zwischen = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const schwerpunkt = (p) => p.reduce((s, q) => [s[0] + q[0] / p.length, s[1] + q[1] / p.length], [0, 0]);
+const richtung = (a, b) => { const l = weite(a, b); return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+const nachInnen = (a, b) => { const [x, z] = richtung(a, b); return [-z, x]; };
+
+function deckel(t, polygon, y, farbe, loecher = []) {
+  const flach = [polygon, ...loecher].flat(), vec = (r) => r.map((p) => new THREE.Vector2(...p));
+  for (const f of THREE.ShapeUtils.triangulateShape(vec(polygon), loecher.map(vec))) dreieck(t, ...f.map((i) => hoch(flach[i], y)), farbe);
+}
+// Das Fassadenbild hat 4 Achsen x 4 Geschosse, unten die Türen. Der Versatz hängt nur vom Ort ab.
+function wand(t, a, b, y0, y1, farbe, geschosse, bild) {
+  const n = Math.max(1, Math.round(weite(a, b) / 3.1)) / 4, u = (Math.abs(Math.round(a[0] * 7 + a[1] * 13)) % 4) / 4, h = geschosse / 4;
+  viereck(t, hoch(a, y0), hoch(b, y0), hoch(b, y1), hoch(a, y1), farbe, geschosse ? [[u, 0], [u + n, 0], [u + n, h], [u, h]] : null, bild);
+}
+function prisma(t, polygon, y0, y1, seite, oben, geschosse, bild) {
+  polygon.forEach((a, i) => wand(t, a, polygon[(i + 1) % polygon.length], y0, y1, seite, geschosse, bild));
+  deckel(t, polygon, y1, oben);
+}
+
+// Linie um d Meter nach innen versetzen, Ecken auf Gehrung
+function versatz(linie, d, zu) {
+  const n = linie.length;
+  return linie.map((p, i) => {
+    const vor = zu || i > 0 ? nachInnen(linie[(i - 1 + n) % n], p) : null;
+    const nach = zu || i < n - 1 ? nachInnen(p, linie[(i + 1) % n]) : null;
+    const a = vor ?? nach, b = nach ?? vor;
+    const k = d / Math.max(0.35, 1 + a[0] * b[0] + a[1] * b[1]);
+    return [p[0] + (a[0] + b[0]) * k, p[1] + (a[1] + b[1]) * k];
+  });
+}
+// Querschnitt [[Abstand nach innen, Höhe, Farbe], …] an einer Linie entlangziehen, Höhen gelten über dem Gelände
+function profil(t, linie, stufen, zu) {
+  const ringe = stufen.map(([d]) => versatz(linie, d, zu)), auf = (p, y) => hoch(p, y + gelaende(p));
+  for (let k = 1; k < stufen.length; k++)
+    for (let i = 0; i < linie.length - (zu ? 0 : 1); i++) {
+      const j = (i + 1) % linie.length, y0 = stufen[k - 1][1], y1 = stufen[k][1];
+      viereck(t, auf(ringe[k - 1][i], y0), auf(ringe[k - 1][j], y0), auf(ringe[k][j], y1), auf(ringe[k][i], y1), stufen[k][2]);
+    }
+  if (zu || stufen.length < 3) return;
+  const stirn = THREE.ShapeUtils.triangulateShape(stufen.map(([d, y]) => new THREE.Vector2(d, y)), []);
+  for (const e of [0, linie.length - 1])
+    for (const f of stirn) dreieck(t, ...f.map((k) => auf(ringe[k][e], stufen[k][1])), F.mauer);
+}
+
+// Kasten um Mittelpunkt m, u = Richtung der Länge
+function kasten(t, m, u, laenge, breite, y0, y1, farbe) {
+  const v = [-u[1], u[0]], l = laenge / 2, b = breite / 2;
+  const e = [[-l, -b], [l, -b], [l, b], [-l, b]].map(([s, q]) => [m[0] + u[0] * s + v[0] * q, m[1] + u[1] * s + v[1] * q]);
+  prisma(t, e, y0, y1, farbe, farbe);
+}
+
+// Dach über Viereck q, First parallel zu q0-q1
+function dach(t, q, traufe, first, walm, farbe, giebel) {
+  const u = richtung(zwischen(q[0], q[3], 0.5), zwischen(q[1], q[2], 0.5)), v = [-u[1], u[0]], ue = 0.4;
+  const [a, b, c, d] = q.map((p, i) => {
+    const s = i === 1 || i === 2 ? ue : -ue, w = i > 1 ? ue : -ue;
+    return [p[0] + u[0] * s + v[0] * w, p[1] + u[1] * s + v[1] * w];
+  });
+  const l = weite(a, b), breite = weite(b, c), ein = walm ? Math.min(0.49, (breite * 0.42) / l) : 0;
+  const m0 = zwischen(a, d, 0.5), m1 = zwischen(b, c, 0.5);
+  const f0 = zwischen(m0, m1, ein), f1 = zwischen(m0, m1, 1 - ein);
+  const y = traufe + first;
+  viereck(t, hoch(a, traufe), hoch(b, traufe), hoch(f1, y), hoch(f0, y), farbe);
+  viereck(t, hoch(c, traufe), hoch(d, traufe), hoch(f0, y), hoch(f1, y), farbe);
+  dreieck(t, hoch(d, traufe), hoch(a, traufe), hoch(f0, y), walm ? farbe : giebel);
+  dreieck(t, hoch(b, traufe), hoch(c, traufe), hoch(f1, y), walm ? farbe : giebel);
+}
+// Gaube: m = Mitte am Boden, u = Trauflinie, vor = Richtung zur Straße
+function gaube(t, m, u, vor, breite, tief, y0, y1, farbe, dachfarbe) {
+  const e = (s, q) => [m[0] + u[0] * s + vor[0] * q, m[1] + u[1] * s + vor[1] * q], b = breite / 2, v = tief / 2;
+  const q = [e(-b, -v), e(-b, v), e(b, v), e(b, -v)];
+  prisma(t, q, y0, y1, farbe, dachfarbe);
+  dach(t, q, y1, breite * 0.35, false, dachfarbe, farbe);
+  const f = (s, y) => { const [x, z] = e(s, v + 0.06); return [x, y, z]; };
+  viereck(t, f(-b * 0.8, y1 - 1.35), f(b * 0.8, y1 - 1.35), f(b * 0.8, y1), f(-b * 0.8, y1), farbe, [[0.548, 0.51], [0.702, 0.51], [0.702, 0.735], [0.548, 0.735]], 'kaserne');
+}
+// Gauben auf beiden Dachseiten und Kamine am First
+function dachaufbauten(t, q, traufe, first, gaubeAlle, kaminAlle, farbe) {
+  const l = weite(q[0], q[1]), breite = weite(q[1], q[2]), u = richtung(q[0], q[1]), rand = breite * 0.45;
+  const platz = l - 2 * rand;
+  for (const [a, b, c, d] of [[q[0], q[1], q[2], q[3]], [q[2], q[3], q[0], q[1]]]) {
+    const n = Math.floor(platz / gaubeAlle);
+    for (let i = 0; i < n; i++) {
+      const s = (rand + ((i + 0.5) * platz) / n) / l;
+      const m = zwischen(zwischen(a, b, s), zwischen(d, c, s), 0.13);
+      gaube(t, m, u, nachInnen(b, a), 1.5, 2.2, traufe + first * 0.12, traufe + first * 0.26 + 1.1, F.putz, farbe);
+    }
+  }
+  const n = Math.floor(platz / kaminAlle);
+  for (let i = 0; i < n; i++) {
+    const s = (rand + ((i + 0.5) * platz) / n) / l;
+    kasten(t, zwischen(zwischen(q[0], q[1], s), zwischen(q[3], q[2], s), 0.5), u, 1.5, 0.8, traufe + first * 0.7, traufe + first + 1.3, F.kamin);
+  }
+}
+const bogenlinie = (s, breite, fuss, stich) => Array.from({ length: 13 }, (_, i) => {
+  const w = Math.PI * (1 - i / 12);
+  return [s + Math.cos(w) * breite / 2, fuss + Math.sin(w) * stich];
+});
+// Bogenöffnung als dunkle Fläche knapp vor der Wand, hoehe ist die Scheitelhöhe
+function bogen(t, m, u, vor, breite, hoehe, farbe, sockel = 0.05) {
+  const p = [[-breite / 2, sockel], ...bogenlinie(0, breite, hoehe - breite / 2, breite / 2), [breite / 2, sockel]]
+    .map(([s, y]) => [m[0] + u[0] * s + vor[0] * 0.15, y, m[1] + u[1] * s + vor[1] * 0.15]);
+  for (let i = 1; i < p.length - 1; i++) dreieck(t, p[0], p[i], p[i + 1], farbe);
+}
+
+// Einzelne Fenster in gleichen Abständen an der Wand a-b, Ausschnitt aus dem Fassadenbild
+function fenster(t, a, b, n, y, breite = 1.05, hoehe = 1.5) {
+  const u = richtung(a, b), [x, z] = nachInnen(a, b).map((w) => w * -0.06);
+  for (let i = 0; i < n; i++) {
+    const m = zwischen(a, b, (i + 0.5) / n), e = (s, h) => [m[0] + u[0] * s + x, y + h, m[1] + u[1] * s + z], w = breite / 2;
+    viereck(t, e(-w, 0), e(w, 0), e(w, hoehe), e(-w, hoehe), F.putz, [[0.52, 0.51], [0.73, 0.51], [0.73, 0.75], [0.52, 0.75]], 'kaserne');
+  }
+}
+// Achteckiger Helm oder runder Schlot aus [Radius, Höhe]-Ringen, der Abschnitt `offen` bekommt eine eigene Farbe
+function helm(t, m, ringe, farbe, offen, farbeOffen) {
+  const e = ([r, y], j) => [m[0] + r * Math.cos(((j + 0.5) * Math.PI) / 4), y, m[1] + r * Math.sin(((j + 0.5) * Math.PI) / 4)];
+  for (let k = 1; k < ringe.length; k++)
+    for (let i = 0; i < 8; i++) viereck(t, e(ringe[k - 1], i), e(ringe[k - 1], i + 1), e(ringe[k], i + 1), e(ringe[k], i), k === offen ? farbeOffen : farbe);
+}
+// Alles, was male() zeichnet, um h Meter anheben
+function heben(t, h, male) {
+  const ab = Object.fromEntries(Object.entries(t).map(([k, { pos }]) => [k, pos.length]));
+  male();
+  if (h) for (const [k, { pos }] of Object.entries(t)) for (let i = (ab[k] ?? 0) + 1; i < pos.length; i += 3) pos[i] += h;
+}
+
+// Bogenfenster mit Gewände in gleichen Abständen an der Wand a-b
+function bogenfenster(t, a, b, n, breite, sockel, hoehe) {
+  const u = richtung(a, b), aussen = nachInnen(a, b).map((w) => -w);
+  for (let i = 0; i < n; i++) {
+    const m = zwischen(a, b, (i + 0.5) / n);
+    bogen(t, m, u, aussen.map((w) => w * 0.6), breite + 0.5, hoehe + 0.25, F.quader, sockel - 0.25);
+    bogen(t, m, u, aussen, breite, hoehe, F.dunkel, sockel);
+  }
+}
+
+// ---------- Stadt ----------
+
+const [daten, umland, relief] = await Promise.all(['stadt', 'umland', 'hoehen'].map(async (name) => {
+  const r = await fetch(`data/${name}.json`);
+  if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
+  return r.json();
+})).catch((e) => { $('meldung').textContent = `Die Modelldaten ließen sich nicht laden (${e.message}).`; throw e; });
+
+const M = daten.meta.m_pro_px;
+const [X0, Y0, X1, Y1] = daten.meta.tisch;
+const welt = ([x, y]) => [(x - (X0 + X1) / 2) * M, (y - (Y0 + Y1) / 2) * M];
+const rechteck = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(welt);
+const TISCH = rechteck(X0, Y0, X1, Y1);
+
+// fester Startwert (mulberry32), damit die Stadt bei jedem Laden gleich aussieht
+let saat = 1680;
+const zufall = () => {
+  saat = (saat + 0x6d2b79f5) | 0;
+  let t = Math.imul(saat ^ (saat >>> 15), 1 | saat);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const eins = (liste) => liste[Math.floor(zufall() * liste.length)];
+
+const hauptbauten = [...daten.hauptbauten.map((h) => ({ ort: 'Festungsstadt Saarlouis', ...h })), ...umland.hauptbauten];
+const quellen = { ...daten.quellen, ...umland.quellen };
+const [RX0, RY0, RX1, RY1] = umland.meta.rahmen, RAHMEN = rechteck(RX0, RY0, RX1, RY1);
+// Hügel: Raster über dem ebenen Talboden, im Tal überall 0. Gleiche Dreiecke wie das Netz in huegel().
+const RELIEF0 = (-(relief.n - 1) / 2) * relief.schritt;
+const rasterhoehe = (i, j) => relief.hoehen[Math.min(relief.n - 1, Math.max(0, j)) * relief.n + Math.min(relief.n - 1, Math.max(0, i))];
+function gelaende([x, z]) {
+  const a = (x - RELIEF0) / relief.schritt, b = (z - RELIEF0) / relief.schritt, i = Math.floor(a), j = Math.floor(b), s = a - i, q = b - j;
+  const h00 = rasterhoehe(i, j), h11 = rasterhoehe(i + 1, j + 1);
+  return s > q ? h00 + (rasterhoehe(i + 1, j) - h00) * (s - q) + (h11 - h00) * q : h00 + (rasterhoehe(i, j + 1) - h00) * (q - s) + (h11 - h00) * s;
+}
+
+const objekte = Object.fromEntries([...daten.objekte, ...umland.objekte].map((o) => [o.id, { ...o, p: (o.polygon ?? o.linie ?? []).map(welt) }]));
+const RUECKEN = Object.values(objekte).filter((o) => o.art === 'hoehe');
+const markt = objekte.markt.p, marktmitte = schwerpunkt(markt);
+const bauten = daten.objekte.filter((o) => o.art === 'bau' || o.art === 'kirche').map((o) => objekte[o.id]);
+const baeume = [];
+const baum = (p, y, groesse) => baeume.push([p[0] + zufall() - 0.5, y, p[1] + zufall() - 0.5, groesse * (0.85 + zufall() * 0.3)]);
+
+const drin = ([x, z], p) => p.reduce((innen, [ax, az], i) => {
+  const [bx, bz] = p[(i + 1) % p.length];
+  return (az > z) !== (bz > z) && x < ((bx - ax) * (z - az)) / (bz - az) + ax ? !innen : innen;
+}, false);
+const verbaut = (q) => {
+  const m = schwerpunkt(q);
+  return [m, ...q.map((p) => zwischen(p, m, 0.15))].some((p) => bauten.some((b) => drin(p, b.p)));
+};
+const amMarkt = ([x, z]) => x > markt[0][0] - 14 && x < markt[1][0] + 14 && z > markt[0][1] - 14 && z < markt[2][1] + 14;
+const laengsZuerst = (q) => (weite(q[0], q[1]) >= weite(q[1], q[2]) ? q : [q[1], q[2], q[3], q[0]]);
+
+const STIL = { // Wand, Dach, Fassadenbild
+  sonst: [F.sandstein, F.schiefer, 'kaserne'], preussisch: [F.quader, F.schiefer, 'kaserne'], bahnhof: [F.quader, F.schiefer, 'kaserne'], abtei: [PUTZ[0], F.schiefer, 'fassade'],
+  dorf: [PUTZ[1], ZIEGEL[1], 'fassade'], fabrik: [F.backstein, ZIEGEL[2]], gerberei: [PUTZ[3], ZIEGEL[0]],
+};
+const BODEN = { 'land-stadt': F.pflaster, 'land-hornwerk': F.sand, 'land-werth': F.sand };
+const baue = {
+  land(t, { id, p, hoehe = 0 }) { prisma(t, p, SOHLE, hoehe, F.mauer, BODEN[id] ?? F.flur); },
+  wasser(t, { p }) { deckel(t, p, SOHLE + 0.2, F.wasser); },
+  rinne(t, o) { band(t, o, SOHLE + 0.15, F.wasser); },
+  // shortcut: Vorgraben ist ein Band auf Bodenhöhe statt ausgehoben, bei Nahansichten im Vorfeld ausbauen
+  vorgraben(t, o) { band(t, o, 0.15, F.wasser); },
+  weg(t, o) {
+    band(t, o, 0.25, F.weg);
+    if (o.id === 'weg-frankreich') // Chaussee mit Baumreihen wie im Plan
+      for (const d of [-7, 7]) reihe(versatz(o.p.slice(6), d, false), 12, (q) => baum(q, 0, 1));
+  },
+  platz(t, { p }) {
+    deckel(t, p, 0.12, F.weg);
+    for (const d of [7, 14]) reihe(versatz(p, d, true), 8, (q) => baum(q, 0, 0.9), true);
+  },
+  wall(t, { p, front }) {
+    const h = front ? 5.5 : 7; // Hornwerk niedriger als der Hauptwall
+    profil(t, p, [[0, 0], [0.4, 2.6, F.mauer], [5.5, h, F.gras], [8.5, h, F.gras], [9, h - 1.4, F.gras], [15, h - 1.4, F.sand], [20, 0, F.gras]], !front);
+    reihe(versatz(p, 12, !front), 15, (q) => { if (zufall() < 0.4) baum(q, h - 1.4, 1.25); }, !front);
+  },
+  vorwerk(t, { p, front }) {
+    prisma(t, p, SOHLE, 1.2, F.mauer, F.wiese);
+    profil(t, p.slice(0, front), [[0, 1.2], [0.4, 2, F.mauer], [2.5, 3.4, F.gras], [4.5, 3.4, F.gras], [5.5, 1.2, F.gras]]);
+  },
+  tenaille(t, { p }) { prisma(t, p, SOHLE, -0.4, F.mauer, F.gras); },
+  glacis(t, { p }) { profil(t, p, [[0, 0], [0, 1.5, F.mauer], [-45, 0, F.wiese]]); },
+  block: haeuser,
+  bau(t, o) {
+    const q = laengsZuerst(o.p), breite = weite(q[1], q[2]), first = o.first ?? breite * 0.42;
+    const [farbe, deckung, bild] = STIL[o.stil] ?? STIL.sonst;
+    heben(t, gelaende(q[0]), () => {
+      prisma(t, q, o.unterkante ?? 0, o.hoehe, farbe, deckung, bild && o.geschosse, bild);
+      dach(t, q, o.hoehe, first, o.dach === 'walm', deckung, farbe);
+      if (o.geschosse > 1 && deckung === F.schiefer) dachaufbauten(t, q, o.hoehe, first, 9, 17, F.schiefer);
+      const seiten = [[q[0], q[1]], [q[2], q[3]]];
+      if (o.stil === 'fabrik') for (const [a, b] of seiten) bogenfenster(t, a, b, Math.round(weite(a, b) / 4.5), 1.8, 1.2, Math.min(3.9, o.hoehe - 0.6));
+      if (o.stil === 'gerberei') for (const [a, b] of seiten) { // Trockenboden mit Lüftungsläden
+        const [x, z] = nachInnen(a, b).map((w) => w * -0.1), e = (p, y) => [p[0] + x, y, p[1] + z];
+        viereck(t, e(a, o.hoehe * 0.55), e(b, o.hoehe * 0.55), e(b, o.hoehe), e(a, o.hoehe), F.latten);
+        fenster(t, a, b, Math.round(weite(a, b) / 4), 1.2);
+      }
+    });
+  },
+  kirche, tor, bruecke,
+
+  // ---------- Umland nach der Karte von 1882 ----------
+  boden(t, { p, loecher = [] }) { deckel(t, p, -0.05, F.flur, loecher.map((l) => l.map(welt))); },
+  saar(t, { p, loecher = [], ufer }) {
+    deckel(t, p, SOHLE + 0.2, F.wasser, loecher.map((l) => l.map(welt)));
+    for (const l of ufer) profil(t, l.map(welt), [[0, SOHLE + 0.1], [-7.4, -0.05, F.gras], [-9.5, 0.08, F.gras]]);
+  },
+  teich(t, { p }) { deckel(t, p, 0.12, F.wasser); },
+  bach(t, { linien, breite }) { for (const l of linien) weg(t, l.map(welt), breite * M, 0.1, F.wasser); },
+  strasse(t, { linien, breiten }) { linien.forEach((l, i) => weg(t, l.map(welt), breiten[i], 0.25, F.weg)); },
+  bahn(t, { p }) {
+    profil(t, p, [[-6.5, 0], [-4.6, 0.7, F.schotter], [4.6, 0.7, F.schotter], [6.5, 0, F.gras]]);
+    let s = 0;
+    for (let i = 1; i < p.length; i++) { // zwei Gleise, Schwellen und Schienen sind gezeichnet
+      const l = weite(p[i - 1], p[i]) / 3.2;
+      for (const d of [-1.9, 1.9]) {
+        const e = versatz(p, d - 1.35), f = versatz(p, d + 1.35), auf = (q) => hoch(q, 0.78 + gelaende(q));
+        viereck(t, auf(e[i - 1]), auf(e[i]), auf(f[i]), auf(f[i - 1]), F.flur, [[0, s], [0, s + l], [1, s + l], [1, s]], 'gleis');
+      }
+      s += l;
+    }
+  },
+  dorf, dorfkirche, torbau, faehre, friedhof, fernorte,
+  hoehe(t, o) { huegel(t, (m) => drin(m, o.p)); },
+  schlot(t, { p, hoehe }) {
+    const r = weite(p[0], p[1]) / 2;
+    helm(t, schwerpunkt(p), [[r, 0], [r * 0.6, hoehe], [r * 0.8, hoehe + 0.3], [r * 0.8, hoehe + 1], [r * 0.4, hoehe + 1]], F.backstein);
+  },
+  gasbehaelter(t, { p, hoehe }) { prisma(t, p, 0, hoehe * 0.35, F.backstein, F.haube); prisma(t, versatz(p, 0.5, true), 0, hoehe, F.haube, F.haube); },
+};
+
+// Weg oder Bach. An Hängen feiner geteilt und etwas höher, damit das Gelände nicht durchstößt
+function weg(t, linie, breite, y, farbe) {
+  const fein = linie.flatMap((b, i) => {
+    const a = linie[i - 1];
+    if (!a || !(gelaende(a) || gelaende(b) || gelaende(zwischen(a, b, 0.5)))) return [b];
+    const n = Math.ceil(weite(a, b) / 20);
+    return Array.from({ length: n }, (_, k) => zwischen(a, b, (k + 1) / n));
+  });
+  const am = fein.some((p) => gelaende(p) > 0) ? 0.35 : 0;
+  profil(t, fein, [[-breite / 2, y + am], [breite / 2, y + am, farbe]]);
+}
+
+// Südwestdeutsches Einhaus: Wohnteil, Stall und Scheune unter einem First, traufständig in der Zeile
+function einhaus(t, a, b, tiefe) {
+  const u = richtung(a, b), v = nachInnen(a, b), l = weite(a, b), vor = v.map((w) => -w);
+  const pkt = (s, q) => [a[0] + u[0] * s + v[0] * q, a[1] + u[1] * s + v[1] * q];
+  const farbe = eins(PUTZ), ziegel = eins(ZIEGEL), zwei = zufall() < 0.8, traufe = (zwei ? 5.4 : 3.5) + zufall() * 0.7, first = tiefe * (0.46 + zufall() * 0.1);
+  const q = [pkt(0, 0), pkt(l, 0), pkt(l, tiefe), pkt(0, tiefe)];
+  const wohn = l < 9 ? l : l * (0.45 + zufall() * 0.1), links = zufall() < 0.5, grenze = links ? wohn : l - wohn;
+  heben(t, Math.min(gelaende(a), gelaende(b)) - 0.1, () => {
+    const teil = (s0, s1, bewohnt) => {
+      wand(t, pkt(s0, 0), pkt(s1, 0), 0, traufe, farbe, bewohnt && (zwei ? 2 : 1));
+      wand(t, pkt(s1, tiefe), pkt(s0, tiefe), 0, traufe, farbe, bewohnt && (zwei ? 2 : 1));
+      if (bewohnt) return;
+      const m = (s0 + s1) / 2, tor = Math.min(3.1, (s1 - s0) * 0.6), h = Math.min(3.7, traufe - 0.4);
+      bogen(t, pkt(m, 0), u, vor.map((w) => w * 0.6), tor + 0.5, h + 0.25, F.quader);
+      bogen(t, pkt(m, 0), u, vor, tor, h, F.tor);
+    };
+    if (links || wohn === l) { teil(0, grenze || l, true); if (wohn < l) teil(grenze, l, false); } else { teil(0, grenze, false); teil(grenze, l, true); }
+    for (const [c, d] of [[q[1], q[2]], [q[3], q[0]]]) wand(t, c, d, 0, traufe, farbe);
+    dach(t, q, traufe, first, false, ziegel, farbe);
+    kasten(t, pkt(links ? wohn * 0.75 : l - wohn * 0.75, tiefe * 0.5), u, 0.9, 0.7, traufe + first * 0.7, traufe + first + 0.9, F.kamin);
+  });
+}
+// Straßenfront in Häuser von rund 13,5 m Breite teilen
+function hauszeile(z, haus) {
+  const l = z.map(welt), lang = l.map(() => 0);
+  for (let i = 1; i < l.length; i++) lang[i] = lang[i - 1] + weite(l[i - 1], l[i]);
+  const ganz = lang.at(-1), n = Math.max(1, Math.round(ganz / 13.5));
+  const bei = (s) => { const i = Math.max(1, lang.findIndex((w) => w >= s - 1e-6)); return zwischen(l[i - 1], l[i], (s - lang[i - 1]) / (lang[i] - lang[i - 1])); };
+  const grenzen = Array.from({ length: n + 1 }, (_, k) => ((k + (k && k < n ? (zufall() - 0.5) * 0.35 : 0)) * ganz) / n);
+  for (let k = 0; k < n; k++) haus(bei(grenzen[k]), bei(grenzen[k + 1]), umland.meta.haustiefe - zufall() * 1.2);
+}
+// Orte außerhalb des Kartenrahmens: nur Wände und Dach, dazu die Kirchen
+function fernorte(t, { zeilen, kirchen }) {
+  for (const z of zeilen) hauszeile(z, (a, b, tiefe) => {
+    const v = nachInnen(a, b).map((w) => w * tiefe), q = [a, b, [b[0] + v[0], b[1] + v[1]], [a[0] + v[0], a[1] + v[1]]], farbe = eins(PUTZ), traufe = 4.6 + zufall() * 1.6;
+    heben(t, Math.min(...q.map(gelaende)) - 0.2, () => {
+      q.forEach((c, i) => wand(t, c, q[(i + 1) % 4], 0, traufe, farbe, i % 2 ? 0 : 2));
+      dach(t, q, traufe, tiefe * 0.5, false, eins(ZIEGEL), farbe);
+    });
+  });
+  for (const k of kirchen) heben(t, gelaende(welt(k.turm)) - 0.2, () => dorfkirche(t, { ...k, p: k.polygon.map(welt) }));
+}
+function dorf(t, { zeilen, neben }) {
+  for (const z of zeilen) hauszeile(z, (a, b, tiefe) => einhaus(t, a, b, tiefe));
+  for (const p of neben) { // Schuppen, Ställe und Hinterhäuser
+    const q = laengsZuerst(p.map(welt)), breite = weite(q[1], q[2]), traufe = 2.8 + zufall() * 1.4, farbe = zufall() < 0.35 ? F.latten : eins(PUTZ), ziegel = eins(ZIEGEL);
+    heben(t, gelaende(q[0]) - 0.1, () => {
+      prisma(t, q, 0, traufe, farbe, ziegel);
+      dach(t, q, traufe, Math.min(5.5, breite * 0.45), false, ziegel, farbe);
+      if (weite(q[0], q[1]) > 6) bogen(t, zwischen(q[0], q[1], 0.5), richtung(q[0], q[1]), nachInnen(q[1], q[0]), 2.4, 2.6, F.tor);
+    });
+  }
+}
+
+const SUEDEN = [0.736, 0.677]; // Himmelsrichtung im Plan, wie im Generator der Karte
+const HAUBEN = { // Ringe je halbe Turmbreite, der dunkle Abschnitt ist die offene Laterne
+  laterne: [[1.12, 0], [1.08, 0.35], [0.8, 0.9], [0.46, 1.15], [0.42, 1.2], [0.42, 1.95], [0.54, 2], [0.42, 2.3], [0.12, 2.65], [0.03, 3.4]],
+  haube: [[1.12, 0], [1.16, 0.3], [0.92, 0.85], [0.5, 1.2], [0.4, 1.5], [0.42, 1.7], [0.16, 2.2], [0.03, 3]],
+  reiter: [[1.12, 0], [1.08, 0.25], [0.7, 1], [0.5, 1.15], [0.48, 1.95], [0.62, 2.05], [0.4, 2.55], [0.2, 3], [0.15, 3.5], [0.03, 6]], // nach dem Stich der Abtei um 1865
+  spitz: [[1.15, 0], [0.95, 0.3], [0.03, 3.4]],
+};
+// Bruchsteinmauer mit Tor, Mittelweg und Grabreihen. Lage und Umriss nach der Karte von 1882, alles Übrige vermutet
+function friedhof(t, o) {
+  const tor = welt(o.tor), n = o.p.length, i = o.p.findIndex((a, k) => { const b = o.p[(k + 1) % n]; return weite(a, tor) + weite(tor, b) - weite(a, b) < 0.05; });
+  const u = richtung(o.p[i], o.p[(i + 1) % n]), am = (s) => [tor[0] + u[0] * s, tor[1] + u[1] * s];
+  deckel(t, o.p, 0.12, F.gras);
+  profil(t, [am(1.5), ...o.p.map((_, k) => o.p[(i + 1 + k) % n]), am(-1.5)], [[0, 0], [0, 1.3, F.mauer], [0.45, 1.3, F.mauer], [0.45, 0, F.mauer]]);
+  for (const s of [-1.75, 1.75]) { kasten(t, am(s), u, 0.7, 0.7, 0, 2, F.quader); kasten(t, am(s), u, 0.9, 0.9, 2, 2.15, F.sandstein); }
+  for (const l of o.wege) weg(t, l.map(welt), 1.7, 0.2, F.weg);
+  const kreuz = (m, r, h, dick, farbe) => { kasten(t, m, r, dick, dick, 0.1, h, farbe); kasten(t, m, r, h * 0.55, dick, h * 0.62, h * 0.62 + dick, farbe); };
+  for (const f of o.felder) {
+    const [a, b, , d] = f.map(welt), quer = richtung(a, b), laengs = richtung(a, d);
+    for (let s = 1.6; s < weite(a, d) - 1; s += 2.4) for (let q = 0.7; q < weite(a, b) - 0.4; q += 1.4) {
+      const z = zufall(), m = [a[0] + quer[0] * q + laengs[0] * s, a[1] + quer[1] * q + laengs[1] * s], h = 0.8 + zufall() * 0.5, fuss = [m[0] + laengs[0] * 1.05, m[1] + laengs[1] * 1.05];
+      if (z > 0.74) continue; // freie Stelle
+      kasten(t, fuss, laengs, 1.7, 0.75, 0.1, 0.27, z < 0.3 ? F.gras : F.sand);
+      if (z < 0.3) { kasten(t, m, quer, 0.55, 0.36, 0.1, 0.42, F.sandstein); kreuz(m, quer, h + 0.5, 0.15, F.sandstein); }
+      else if (z < 0.58) kreuz(m, quer, h + 0.2, 0.09, F.holz);
+      else kasten(t, m, quer, 0.62, 0.16, 0.1, h + 0.1, F.quader);
+    }
+  }
+  const k = welt(o.kreuz); // Hochkreuz am Ende des Mittelwegs
+  kasten(t, k, u, 1.9, 1.9, 0.1, 0.45, F.sandstein); kasten(t, k, u, 1.1, 1.1, 0.45, 1.2, F.sandstein);
+  heben(t, 1.1, () => kreuz(k, u, 3.4, 0.26, F.sandstein));
+}
+
+function dorfkirche(t, o) {
+  const q = laengsZuerst(o.p), m = schwerpunkt(q), turm = welt(o.turm), b = o.turmbreite, u = richtung(q[0], q[1]), v = [-u[1], u[0]], breite = weite(q[1], q[2]);
+  const nach = Math.sign((m[0] - turm[0]) * u[0] + (m[1] - turm[1]) * u[1]) || 1, l = weite(q[0], q[1]) / 2; // Richtung vom Turm zum Chor
+  prisma(t, q, 0, o.hoehe, PUTZ[2], F.schiefer);
+  dach(t, q, o.hoehe, o.first, false, F.schiefer, PUTZ[2]);
+  for (const [c, d] of [[q[0], q[1]], [q[2], q[3]]]) {
+    const r = nachInnen(d, c), amTurm = weite(c, turm) < weite(d, turm), tuer = o.tuer && r[0] * SUEDEN[0] + r[1] * SUEDEN[1] > 0;
+    bogenfenster(t, tuer && amTurm ? zwischen(c, d, 0.18) : c, tuer && !amTurm ? zwischen(d, c, 0.18) : d, o.achsen, 1.3, o.hoehe * 0.3, o.hoehe * 0.82);
+    if (!tuer) continue;
+    const e = zwischen(amTurm ? c : d, amTurm ? d : c, 0.1);
+    bogen(t, e, u, r.map((w) => w * 0.6), 1.7, 2.75, F.quader);
+    bogen(t, e, u, r, 1.2, 2.5, F.tor);
+  }
+  if (o.chor) { // dreiseitiger Schluss
+    const r = breite * 0.42, e = [[-0.3, -1], [0.55, -1], [1.15, -0.42], [1.15, 0.42], [0.55, 1], [-0.3, 1]].map(([s, w]) => [m[0] + u[0] * nach * (l + s * r) + v[0] * nach * w * r, m[1] + u[1] * nach * (l + s * r) + v[1] * nach * w * r]);
+    prisma(t, e, 0, o.hoehe * 0.94, PUTZ[2], F.schiefer);
+    const spitze = [m[0] + u[0] * nach * l, o.hoehe * 0.94 + o.first * 0.75, m[1] + u[1] * nach * l];
+    for (let i = 0; i < 5; i++) dreieck(t, hoch(e[i], o.hoehe * 0.94), hoch(e[i + 1], o.hoehe * 0.94), spitze, F.schiefer);
+    for (const i of [1, 2, 3]) bogenfenster(t, ...(nach > 0 ? [e[i], e[i + 1]] : [e[i + 1], e[i]]), 1, 1.2, o.hoehe * 0.3, o.hoehe * 0.8);
+  }
+  const unten = o.reiter ? o.hoehe : 0;
+  kasten(t, turm, u, b, b, unten, o.turmhoehe, o.reiter ? F.haube : PUTZ[2]);
+  if (!o.reiter) kasten(t, turm, u, b + 0.5, b + 0.5, o.turmhoehe - 0.5, o.turmhoehe, F.quader);
+  for (const [w, r] of [[u, v], [u, v.map((x) => -x)], [v, u], [v, u.map((x) => -x)]]) // Schallöffnungen
+    bogen(t, [turm[0] + (r[0] * b) / 2, turm[1] + (r[1] * b) / 2], w, r, b * 0.26, o.turmhoehe - 1, F.dunkel, o.turmhoehe - 1 - b * 0.55);
+  if (!o.reiter && !o.tuer) bogen(t, [turm[0] - (u[0] * nach * b) / 2, turm[1] - (u[1] * nach * b) / 2], v, u.map((x) => -x * nach), 1.7, 3.1, F.dunkel);
+  if (o.haube === 'zelt') { // flaches vierseitiges Dach mit Kugel und Kreuz, Gesims unter dem Glockengeschoss
+    const e = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([s, w]) => [turm[0] + (u[0] * s + v[0] * w) * (b / 2 + 0.4), o.turmhoehe, turm[1] + (u[1] * s + v[1] * w) * (b / 2 + 0.4)]), y = o.turmhoehe + b * 0.36;
+    e.forEach((p, i) => dreieck(t, p, e[(i + 1) % 4], [turm[0], y, turm[1]], F.schiefer));
+    kasten(t, turm, u, b + 0.3, b + 0.3, o.turmhoehe - 1.5 - b * 0.55, o.turmhoehe - 1.3 - b * 0.55, F.quader);
+    helm(t, turm, [[0.05, y - 0.1], [0.24, y + 0.1], [0.24, y + 0.3], [0.05, y + 0.5]], F.haube);
+    kasten(t, turm, v, 0.07, 0.07, y, y + 1.5, F.haube); kasten(t, turm, v, 0.65, 0.07, y + 1, y + 1.07, F.haube);
+    return;
+  }
+  helm(t, turm, HAUBEN[o.haube].map(([r, h]) => [(r * b) / 2 * 1.08, o.turmhoehe + (h * b) / 2]), F.haube, { laterne: 5, reiter: 4 }[o.haube], F.dunkel);
+}
+function torbau(t, { p, hoehe }) {
+  const q = laengsZuerst(p), innen = versatz(q, 1.3, true);
+  prisma(t, q, 0, hoehe, PUTZ[1], F.schiefer);
+  for (const [a, b] of [[q[0], q[1]], [q[2], q[3]]]) {
+    const u = richtung(a, b), vor = nachInnen(b, a), m = zwischen(a, b, 0.5);
+    bogen(t, m, u, vor.map((w) => w * 0.6), 4.3, 4.1, F.quader);
+    bogen(t, m, u, vor, 3.6, 3.75, F.dunkel);
+    fenster(t, a, b, 3, hoehe - 2.5);
+  }
+  profil(t, q, [[-0.35, hoehe], [1.3, hoehe + 3.6, F.schiefer]], true); // Mansarddach, abgewalmt
+  dach(t, innen, hoehe + 3.6, 2.2, true, F.schiefer, F.schiefer);
+}
+// shortcut: einfacher Kahn, Seil und Anleger fehlen, ergänzen sobald ein Bild der Fähre vorliegt
+function faehre(t, { p }) {
+  const u = richtung(p[0], p[1]), m = zwischen(p[0], p[1], 0.35), v = [-u[1], u[0]], y = SOHLE + 0.2;
+  kasten(t, m, u, 12, 3.6, y - 0.3, y + 0.45, F.weg);
+  for (const s of [-1.8, 1.8]) kasten(t, [m[0] + v[0] * s, m[1] + v[1] * s], u, 13.5, 0.25, y - 0.3, y + 1, F.holz);
+}
+const teile = (f, n) => { // Dreieck n-mal vierteln
+  if (!n) return [f];
+  const [a, b, c] = f, m = (p, q) => p.map((w, i) => (w + q[i]) / 2), ab = m(a, b), bc = m(b, c), ca = m(c, a);
+  return [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]].flatMap((d) => teile(d, n - 1));
+};
+// Gelände über dem Talboden. Auf benannten Rücken (art hoehe) feiner geteilt, damit gehoert() sie sauber herausschneiden kann
+function huegel(t, gehoert) {
+  const n = relief.n - 1, d = relief.schritt, e = (i, j) => hoch([RELIEF0 + i * d, RELIEF0 + j * d], rasterhoehe(i, j)), uv = (f) => f.map(([x, , z]) => [x / KACHEL.flur[0], z / KACHEL.flur[1]]);
+  const kisten = RUECKEN.map(({ p }) => [0, 1].flatMap((k) => [Math.min(...p.map((q) => q[k])) - d, Math.max(...p.map((q) => q[k])) + d]));
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const [a, b, c, f] = [e(i, j), e(i + 1, j), e(i + 1, j + 1), e(i, j + 1)], nah = kisten.some(([x0, x1, z0, z1]) => a[0] > x0 && a[0] < x1 && a[2] > z0 && a[2] < z1);
+    for (const g of [[a, b, c], [a, c, f]]) if (g.some((p) => p[1] > 0))
+      for (const k of teile(g, nah ? 3 : 0)) if (gehoert([(k[0][0] + k[1][0] + k[2][0]) / 3, (k[0][2] + k[1][2] + k[2][2]) / 3])) dreieck(t, ...k, F.flur, uv(k), 'flur');
+  }
+}
+
+function band(t, { p, breite }, y, farbe) {
+  const b = (breite * M) / 2;
+  profil(t, p, [[-b, y], [b, y, farbe]]);
+}
+function reihe(linie, abstand, setze, zu) {
+  linie.forEach((a, i) => {
+    const b = linie[(i + 1) % linie.length];
+    if (!zu && i === linie.length - 1) return;
+    const n = Math.max(1, Math.round(weite(a, b) / abstand));
+    for (let k = 0; k < n; k++) setze(zwischen(a, b, k / n));
+  });
+}
+
+// Blockrand mit typisierten Häusern: Maße nach Neuf-Brisach (Median 13 x 9 m, Traufe 8 m)
+function haeuser(t, { p }) {
+  const umfang = p.reduce((s, a, i) => s + weite(a, p[(i + 1) % p.length]), 0);
+  const halb = (2 * Math.abs(THREE.ShapeUtils.area(p.map((q) => new THREE.Vector2(...q))))) / umfang;
+  const tiefe = Math.min(9, halb * 0.75);
+  if (halb > tiefe + 2) deckel(t, versatz(p, tiefe * 0.8, true), 0.1, F.hof);
+  const hinten = [];
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length], l = weite(a, b), rest = l - tiefe;
+    if (rest < 5) return;
+    const u = richtung(a, b), v = nachInnen(a, b);
+    const pkt = (s, q) => [a[0] + u[0] * s + v[0] * q, a[1] + u[1] * s + v[1] * q];
+    const n = Math.max(1, Math.round(rest / 11.5));
+    const grenzen = Array.from({ length: n + 1 }, (_, k) => ((k + (k && k < n ? (zufall() - 0.5) * 0.4 : 0)) * rest) / n);
+    for (let k = 0; k < n; k++) {
+      const s0 = grenzen[k], s1 = grenzen[k + 1];
+      const q = [pkt(s0, 0), pkt(s1, 0), pkt(s1, tiefe), pkt(s0, tiefe)];
+      if (verbaut(q)) continue;
+      const geschosse = amMarkt(q[0]) && amMarkt(q[1]) ? 3 : zufall() < 0.25 ? 3 : 2;
+      const traufe = geschosse * 3.1 + 0.8 + zufall() * 0.9, first = tiefe * (0.4 + zufall() * 0.1);
+      const farbe = eins(PUTZ), ziegel = zufall() < 0.15 ? F.schiefer : eins(ZIEGEL);
+      prisma(t, q, 0, traufe, farbe, ziegel, geschosse);
+      dach(t, q, traufe, first, false, ziegel, farbe);
+      kasten(t, pkt(s0 + (s1 - s0) * (0.2 + zufall() * 0.6), tiefe * 0.5), u, 1, 0.7, traufe + first * 0.7, traufe + first + 1.1, F.kamin);
+      if (zufall() < 0.45) gaube(t, pkt((s0 + s1) / 2, tiefe * 0.13), u, v.map((w) => -w), 1.5, 2, traufe + first * 0.1, traufe + first * 0.26 + 1.1, farbe, ziegel);
+      if (halb > tiefe + 8 && zufall() < 0.6) { // Hinterhaus im Hof
+        const h = [pkt(s0 + 1, tiefe), pkt(s0 + 6, tiefe), pkt(s0 + 6, tiefe + 6), pkt(s0 + 1, tiefe + 6)];
+        hinten.push(schwerpunkt(h));
+        prisma(t, h, 0, 3.6, farbe, ziegel);
+        dach(t, h, 3.6, 1.6, false, ziegel, farbe);
+      }
+    }
+  });
+  if (halb > 24) {
+    const m = schwerpunkt(p);
+    for (const q of p) for (const s of [0.45, 0.7]) if (hinten.every((h) => weite(h, zwischen(q, m, s)) > 6)) baum(zwischen(q, m, s), 0, 0.7);
+  }
+}
+
+function kirche(t) {
+  const turm = welt([5928, 2924]), u = [1, 0];
+  const teil = (r, hoehe, first, achsen) => {
+    const q = laengsZuerst(rechteck(...r));
+    prisma(t, q, 0, hoehe, F.sandstein, F.schiefer);
+    dach(t, q, hoehe, first, false, F.schiefer, F.sandstein);
+    for (const [a, b] of [[q[0], q[1]], [q[2], q[3]]]) bogenfenster(t, a, b, achsen, 1.7, 3, hoehe - 1.5);
+  };
+  teil([5892, 2700, 5964, 2925], 12, 9, 7);
+  teil([5863, 2776, 5994, 2824], 11, 6, 4);
+  const schiffe = rechteck(5874, 2824, 5982, 2925);
+  prisma(t, schiffe, 0, 7, F.sandstein, F.schiefer);
+  for (const i of [1, 3]) bogenfenster(t, schiffe[i], schiffe[(i + 1) % 4], 4, 1.4, 1.8, 5.8);
+  const vorn = rechteck(5880, 2920, 5977, 2948); // Fassade mit Dreiecksgiebel
+  prisma(t, vorn, 0, 11.5, F.sandstein, F.sandstein);
+  dach(t, [vorn[1], vorn[2], vorn[3], vorn[0]], 11.5, 4, false, F.schiefer, F.sandstein);
+  bogen(t, welt([5928, 2948]), u, [0, 1], 3, 5.5, F.dunkel);
+  // Turmhöhen aus dem Foto vor 1879 geschätzt, Maßstab ist die Traufe der Nachbarhäuser
+  kasten(t, turm, u, 9.5, 9.5, 0, 21, F.sandstein);
+  kasten(t, turm, u, 10.5, 10.5, 21, 21.7, F.quader);
+  kasten(t, turm, u, 7.6, 7.6, 21.7, 26.5, F.sandstein);
+  for (const [r, w] of [[[1, 0], [0, 1]], [[1, 0], [0, -1]], [[0, 1], [1, 0]], [[0, 1], [-1, 0]]])
+    viereck(t, ...[[-1, 22.6], [1, 22.6], [1, 25.6], [-1, 25.6]].map(([s, y]) =>
+      [turm[0] + r[0] * s + w[0] * 3.9, y, turm[1] + r[1] * s + w[1] * 3.9]), F.dunkel);
+  helm(t, turm, [[5.4, 26.5], [5.2, 27.6], [4.4, 29], [2.9, 30.2], [2, 30.6], [2, 34.6], [2.5, 34.8], [2.1, 36], [1, 37], [0.25, 37.8], [0.12, 41]], F.haube, 5, F.sandstein);
+}
+
+function tor(t, { p, hoehe }) {
+  const m = schwerpunkt(p), b = weite(p[1], p[2]), tief = weite(p[0], p[1]), stadt = Math.sign(marktmitte[0] - m[0]);
+  // Stadtseite breit mit drei Bögen, Feldseite nur das Portal (Fotos um 1887)
+  for (const [breite, laenge, h] of [[b, tief * 0.6, hoehe - 0.8], [11, tief, hoehe]]) {
+    const mitte = [m[0] + (stadt * (tief - laenge)) / 2, m[1]];
+    kasten(t, mitte, [0, 1], breite, laenge, 0, h, F.quader);
+    kasten(t, mitte, [0, 1], breite + 0.8, laenge + 0.8, h - 1.4, h - 0.9, F.sandstein);
+  }
+  for (const [seite, dz, farbe] of [[stadt, 0, F.dunkel], [stadt, -7.5, F.nische], [stadt, 7.5, F.nische], [-stadt, 0, F.dunkel]])
+    bogen(t, [m[0] + (seite * tief) / 2, m[1] + dz], [0, 1], [seite, 0], 4.6, 5.6, farbe);
+}
+
+function bruecke(t, { p: [a, b], breite, pfeiler, eisbrecher }) {
+  const l = weite(a, b), u = richtung(a, b), v = [-u[1], u[0]], w = (breite * M) / 2, feld = l / pfeiler, oben = 0.3;
+  const loecher = Array.from({ length: pfeiler }, (_, i) => {
+    const s = (i + 0.5) * feld, lw = feld * 0.7, stich = Math.min(lw / 2, 2.8);
+    return [[s - lw / 2, SOHLE - 0.1], ...bogenlinie(s, lw, -0.8 - stich, stich), [s + lw / 2, SOHLE - 0.1]];
+  });
+  const kontur = [[0, SOHLE - 0.3], [l, SOHLE - 0.3], [l, oben], [0, oben]];
+  const alle = [kontur, ...loecher], flach = alle.flat();
+  const vec = (r) => r.map((q) => new THREE.Vector2(...q));
+  const pkt = ([s, y], q) => [a[0] + u[0] * s + v[0] * q, y, a[1] + u[1] * s + v[1] * q];
+  for (const f of THREE.ShapeUtils.triangulateShape(vec(kontur), loecher.map(vec)))
+    for (const q of [-w, w]) dreieck(t, ...f.map((i) => pkt(flach[i], q)), F.quader);
+  for (const loch of loecher)
+    for (let i = 1; i < loch.length; i++) viereck(t, pkt(loch[i - 1], -w), pkt(loch[i], -w), pkt(loch[i], w), pkt(loch[i - 1], w), F.mauer);
+  viereck(t, pkt([0, oben], -w), pkt([l, oben], -w), pkt([l, oben], w), pkt([0, oben], w), F.weg);
+  const mitte = zwischen(a, b, 0.5);
+  for (const q of [-w, w]) kasten(t, [mitte[0] + v[0] * q, mitte[1] + v[1] * q], u, l, 0.3, oben, oben + 1, F.quader);
+  if (eisbrecher) for (let i = 0; i <= pfeiler; i++) kasten(t, zwischen(a, b, i / pfeiler), v, 2 * w + 7, feld * 0.22, SOHLE, -1.5, F.mauer);
+}
+
+// ---------- Szene ----------
+
+const leinwand = $('bild');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: true });
+} catch (e) {
+  $('meldung').textContent = 'Dieser Browser stellt kein WebGL bereit, das Modell braucht es zum Zeichnen.';
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false; // nichts bewegt sich, neu berechnet wird nur bei neuem Blickausschnitt
+
+const szene = new THREE.Scene();
+const DUNST = new THREE.Color('#c5d1d8');
+szene.fog = new THREE.Fog(DUNST, 1000, 8000);
+szene.add(new THREE.HemisphereLight('#cfe0ee', '#8b7f62', 1.7));
+const sonne = new THREE.DirectionalLight('#ffe9c4', 3.4);
+const SONNE = new THREE.Vector3(-520, 640, 420).normalize();
+sonne.castShadow = true;
+sonne.shadow.mapSize.set(4096, 4096);
+Object.assign(sonne.shadow.camera, { near: 100, far: 4000 });
+szene.add(sonne, sonne.target);
+// Der Schattenausschnitt folgt dem Blick, sonst wäre er auf mehreren Kilometern zu grob
+let schattenRadius = 0;
+function schattenNach(ziel, abstand) {
+  const r = THREE.MathUtils.clamp(abstand * 1.1, 140, 2400);
+  if (schattenRadius && ziel.distanceTo(sonne.target.position) < schattenRadius * 0.2 && Math.abs(r / schattenRadius - 1) < 0.2) return;
+  schattenRadius = r;
+  sonne.target.position.copy(ziel);
+  sonne.position.copy(ziel).addScaledVector(SONNE, 2200);
+  Object.assign(sonne.shadow.camera, { left: -r, right: r, top: r, bottom: -r });
+  sonne.shadow.camera.updateProjectionMatrix();
+  // normalBias scheidet aus, die Flächen haben keine einheitliche Umlaufrichtung
+  sonne.shadow.bias = -(0.06 + (3 * r) / 4096) / 3900;
+  renderer.shadowMap.needsUpdate = true;
+}
+
+function textur(breite, hoehe, male, farbraum = THREE.SRGBColorSpace) {
+  const c = document.createElement('canvas');
+  c.width = breite; c.height = hoehe;
+  male(c.getContext('2d'));
+  return kacheln(new THREE.CanvasTexture(c), farbraum);
+}
+function kacheln(t, farbraum) {
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = farbraum;
+  t.anisotropy = 8;
+  return t;
+}
+
+// Fassade: 4 Achsen x 4 Geschosse, 256 px entsprechen 3,1 m. Unterste Reihe mit Tür.
+const fassade = (laeden) => textur(1024, 1024, (g) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 9000; i++) { // Putz: feine Flecken
+    const v = 215 + Math.floor(zufall() * 40);
+    g.fillStyle = `rgba(${v},${v - 3},${v - 8},.16)`;
+    const r = 2 + zufall() * 9;
+    g.fillRect(zufall() * 1024, zufall() * 1024, r, r);
+  }
+  const sockel = g.createLinearGradient(0, 940, 0, 1024); // Spritzwasser am Boden
+  sockel.addColorStop(0, 'rgba(120,105,85,0)'); sockel.addColorStop(1, 'rgba(120,105,85,.55)');
+  g.fillStyle = sockel; g.fillRect(0, 940, 1024, 84);
+  for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) {
+    const x = i * 256 + 128, unten = (4 - k) * 256;
+    if (k === 0 && i === 1) { // Tür
+      g.fillStyle = '#e9dcc4'; g.fillRect(x - 60, unten - 208, 120, 208);
+      g.fillStyle = '#5a4632'; g.fillRect(x - 46, unten - 194, 92, 188);
+      g.fillStyle = '#33383a'; g.fillRect(x - 40, unten - 188, 80, 28);
+      g.fillStyle = '#463524'; for (const [a, b] of [[-38, -150], [6, -150], [-38, -76], [6, -76]]) g.fillRect(x + a, unten + b, 32, 62);
+      g.fillStyle = '#b9a585'; g.fillRect(x - 66, unten - 8, 132, 8);
+      continue;
+    }
+    const y = unten - 214, zu = laeden && (i * 7 + k * 5) % 6 === 0;
+    g.fillStyle = '#e9dcc4'; g.fillRect(x - 57, y - 14, 114, 166); // Sandsteingewände
+    g.fillStyle = '#cfc0a4'; g.fillRect(x - 64, y + 146, 128, 12);
+    g.fillStyle = 'rgba(70,55,40,.35)'; g.fillRect(x - 60, y + 158, 120, 5);
+    const glas = g.createLinearGradient(0, y, 0, y + 138);
+    glas.addColorStop(0, '#1d2326'); glas.addColorStop(.35, '#3b4649'); glas.addColorStop(1, '#56605f');
+    g.fillStyle = glas; g.fillRect(x - 43, y, 86, 138);
+    if ((i + k) % 3 === 1) { g.fillStyle = 'rgba(226,218,198,.6)'; g.fillRect(x - 43, y + 6, 22, 132); g.fillRect(x + 21, y + 6, 22, 132); } // Vorhang
+    g.fillStyle = '#e6dfcd'; // Sprossen
+    for (const a of [-43, -4, 37]) g.fillRect(x + a, y, a === -4 ? 8 : 6, 138);
+    for (const b of [0, 44, 90, 132]) g.fillRect(x - 43, y + b, 86, 5);
+    g.fillStyle = 'rgba(20,16,12,.5)'; g.fillRect(x - 43, y, 86, 7);
+    if (!laeden) continue;
+    for (const a of zu ? [-43, 1] : [-101, 59]) { // Klappläden
+      g.fillStyle = '#8a968c'; g.fillRect(x + a, y - 2, 42, 142);
+      g.fillStyle = '#737f75'; for (let b = 8; b < 132; b += 9) if (b < 62 || b > 72) g.fillRect(x + a + 6, y + b, 30, 4);
+      g.fillStyle = 'rgba(40,34,26,.4)'; g.fillRect(x + a, y + 140, 42, 4);
+    }
+  }
+});
+// Zwei Schienen auf Schwellen, 2,7 m breit und 3,2 m lang
+const gleis = textur(128, 256, (g) => {
+  g.fillStyle = '#7f776b'; g.fillRect(0, 0, 128, 256);
+  for (let i = 0; i < 2600; i++) { const w = 80 + Math.floor(zufall() * 90); g.fillStyle = `rgb(${w},${w - 6},${w - 14})`; g.fillRect(zufall() * 128, zufall() * 256, 3, 3); }
+  g.fillStyle = '#4b3d30'; for (let y = 16; y < 256; y += 64) g.fillRect(6, y, 116, 22);
+  for (const x of [26, 98]) { g.fillStyle = '#3a332d'; g.fillRect(x - 4, 0, 9, 256); g.fillStyle = '#a7a39c'; g.fillRect(x - 1, 0, 3, 256); }
+});
+const backstein = textur(256, 256, (g) => { // 4 Steine je 26 cm, 12 Lagen je 8,3 cm
+  g.fillStyle = '#b3a898'; g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 12; y++) for (let x = -1; x < 4; x++) {
+    const w = 190 + Math.floor(zufall() * 65);
+    g.fillStyle = `rgb(${w},${w - 8},${w - 12})`; g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 21.33 + 2, 60, 18);
+    if (x < 0 && y % 2) g.fillRect(3 * 64 + 34, y * 21.33 + 2, 60, 18);
+  }
+});
+const bretter = textur(256, 256, (g) => { // 8 senkrechte Bretter
+  for (let x = 0; x < 8; x++) {
+    const w = 175 + Math.floor(zufall() * 70);
+    g.fillStyle = `rgb(${w},${w - 4},${w - 10})`; g.fillRect(x * 32, 0, 32, 256);
+    for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(60,45,30,${0.05 + zufall() * 0.12})`; g.fillRect(x * 32 + zufall() * 30, zufall() * 200 - 20, 1.5, 60 + zufall() * 190); }
+    g.fillStyle = 'rgba(30,22,14,.8)'; g.fillRect(x * 32, 0, 3, 256);
+  }
+});
+// Flurkarte: Ackerstreifen, Wiesen, Gärten und Wald als Farbe über dem ganzen Rahmen, rund 1 m je Bildpunkt
+const FLURMASS = [(RX1 - RX0) * M, (RY1 - RY0) * M];
+const FLURHOEHE = Math.round((4096 * (RY1 - RY0)) / (RX1 - RX0));
+const flurkarte = textur(4096, FLURHOEHE, (g) => {
+  g.scale(4096 / (RX1 - RX0), FLURHOEHE / (RY1 - RY0));
+  g.translate(-RX0, -RY0);
+  const pfad = (p) => { g.beginPath(); p.forEach((q, i) => g[i ? 'lineTo' : 'moveTo'](...q)); };
+  const flaeche = (p, farbe) => { pfad(p); g.closePath(); g.fillStyle = farbe; g.fill(); };
+  const ACKER = ['#a0966a', '#a59b6c', '#979065', '#8d8364', '#877a5e', '#858b60', '#8d9164', '#7e875b', '#938a64'];
+  const streifen = ([a, b, c, d], breite, farben) => {
+    const n = Math.max(1, Math.round(weite(a, d) / breite));
+    for (let i = 0; i < n; i++) flaeche([zwischen(a, d, i / n), zwischen(b, c, i / n), zwischen(b, c, (i + 1.02) / n), zwischen(a, d, (i + 1.02) / n)], eins(farben));
+  };
+  const gewann = (q) => { // Viereck teilen, bis ein Gewann übrig bleibt, dann in Streifen legen
+    if (weite(q[0], q[1]) < weite(q[1], q[2])) q = [q[1], q[2], q[3], q[0]];
+    if (weite(q[0], q[1]) < 1250 && (weite(q[1], q[2]) < 800 || zufall() < 0.15)) return streifen(q, 30 + zufall() * 26, ACKER);
+    const s = 0.38 + zufall() * 0.24, m = zwischen(q[0], q[1], s), n = zwischen(q[3], q[2], s + (zufall() - 0.5) * 0.12);
+    gewann([q[0], m, n, q[3]]); gewann([m, q[1], q[2], n]);
+  };
+  gewann([[RX0 - 3000, RY0 - 1500], [RX1 + 500, RY0 - 3500], [RX1 + 3000, RY1 + 1500], [RX0 - 500, RY1 + 3500]]);
+  const { wiese, beet, garten, wald, vorfeld } = umland.flur;
+  for (const p of wiese) flaeche(p, '#7c8a57');
+  for (const [liste, breite, farben] of [[beet, 24, ['#75824f', '#7f8a56', '#877c5e', '#6f7c4c', '#8c8260']], [garten, 15, ['#74804f', '#7a8553', '#827a5b', '#6f7c4d']]])
+    for (const p of liste) {
+      const [x, y] = [0, 1].map((k) => p.map((q) => q[k]).sort((a, b) => a - b)), a = [x[0], y[0]], b = [x.at(-1), y.at(-1)], h = (b[0] - a[0]) * 0.4;
+      g.save(); pfad(p); g.closePath(); g.clip();
+      streifen([[a[0], a[1] - h], [b[0], a[1]], [b[0], b[1] + h], [a[0], b[1]]], breite, farben);
+      g.restore();
+    }
+  for (const p of wald) flaeche(p, '#56633c');
+  for (const p of vorfeld) flaeche(p, `#${F.wiese.getHexString()}`);
+  g.strokeStyle = 'rgba(178,165,134,.85)'; g.lineWidth = 14;
+  for (const p of umland.pfade) { pfad(p); g.stroke(); }
+});
+flurkarte.wrapS = flurkarte.wrapT = THREE.MirroredRepeatWrapping;
+
+// Wellen als Relief: ganzzahlige Schwingungen, damit die Kachel nahtlos bleibt
+const wellen = textur(256, 256, (g) => {
+  const bild = g.createImageData(256, 256), W = Array.from({ length: 14 }, () => {
+    const f = 3 + zufall() * 16, w = zufall() * 6.28;
+    return [Math.round(Math.cos(w) * f), Math.round(Math.sin(w) * f), zufall() * 6.28];
+  });
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
+    let dx = 0, dy = 0;
+    for (const [a, b, c] of W) { const k = Math.cos((a * x + b * y) * 0.024544 + c) * 0.05; dx += k * a / 8; dy += k * b / 8; }
+    bild.data.set([128 + dx * 127, 128 + dy * 127, 250, 255], (y * 256 + x) * 4);
+  }
+  g.putImageData(bild, 0, 0);
+}, THREE.NoColorSpace);
+
+// Himmel: Verlauf auf einer Kugel um die Kamera, dient zugleich als Spiegelbild für das Wasser
+const himmel = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 24), new THREE.MeshBasicMaterial({
+  side: THREE.BackSide, fog: false, depthWrite: false, toneMapped: false,
+  map: textur(4, 512, (g) => {
+    const v = g.createLinearGradient(0, 0, 0, 512);
+    for (const [s, f] of [[0, '#5f8fbd'], [0.28, '#8db1cd'], [0.43, '#b4c8d3'], [0.495, '#c5d1d8'], [1, '#c5d1d8']]) v.addColorStop(s, f);
+    g.fillStyle = v; g.fillRect(0, 0, 4, 512);
+  }),
+}));
+himmel.renderOrder = -1;
+himmel.frustumCulled = false;
+const spiegelwelt = new THREE.Scene();
+spiegelwelt.add(himmel);
+const spiegelbild = new THREE.PMREMGenerator(renderer).fromScene(spiegelwelt).texture;
+szene.add(himmel);
+
+const lader = new THREE.TextureLoader();
+const lade = async (name, farbraum) => kacheln(await lader.loadAsync(`data/texturen/${name}.jpg`), farbraum);
+// Außerhalb des Kartenrahmens gilt dieses Bild: ±14 km um die Tischmitte, aus den Karten von 1882 berechnet
+const FERN = 28000, fernflur = kacheln(await lader.loadAsync('data/fernflur.jpg').catch((e) => { $('meldung').textContent = 'Das Bild data/fernflur.jpg ließ sich nicht laden.'; throw e; }), THREE.SRGBColorSpace);
+const BILDER = Object.fromEntries(await Promise.all(['ziegel', 'schiefer', 'putz', 'stein', 'pflaster', 'gras', 'acker', 'weg']
+  .map(async (n) => [n, await Promise.all([lade(n, THREE.SRGBColorSpace), lade(`${n}-relief`, THREE.NoColorSpace)])])).catch((e) => {
+  $('meldung').textContent = 'Die Texturen in data/texturen ließen sich nicht laden.';
+  throw e;
+}));
+
+const stoff = (mehr) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, vertexColors: true, ...mehr });
+// Grobe Helligkeitsschwankung aus derselben Kachel: trägt die Fernwirkung und bricht das Wiederholungsmuster
+const SCHWANKUNG = { gras: 0.75, acker: 0.6, weg: 0.5, pflaster: 0.45, stein: 0.3, putz: 0.25, ziegel: 0.3, schiefer: 0.25 };
+function kachelstoff(name, mehr) {
+  const [map, normalMap] = BILDER[name];
+  const m = stoff({ map, normalMap, color: new THREE.Color(2, 2, 2), ...mehr });
+  m.defines = { SCHWANKUNG: SCHWANKUNG[name].toFixed(2) };
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      diffuseColor.rgb *= max(0.3, 1.0 + SCHWANKUNG * (texture2D(map, vMapUv * 0.091).g + texture2D(map, vMapUv.yx * 0.0173).g - 1.0));`);
+  };
+  return m;
+}
+const FASSADEN = { fassade: fassade(true), kaserne: fassade(false), gleis, backstein, bretter };
+// Boden: Farbe aus der Flurkarte, Körnung aus der Graskachel, auf braunen Streifen aus der Ackerkachel
+function flurstoff(mehr) {
+  const m = stoff({ map: BILDER.gras[0], normalMap: BILDER.gras[1], color: new THREE.Color(2, 2, 2), vertexColors: false, ...mehr });
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { flurkarte: { value: flurkarte }, fernflur: { value: fernflur }, acker: { value: BILDER.acker[0] }, ecke: { value: new THREE.Vector2(...RAHMEN[0]) }, mass: { value: new THREE.Vector2(...FLURMASS) } });
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D flurkarte, fernflur, acker; uniform vec2 ecke, mass;').replace('#include <map_fragment>', `
+      vec2 ort = vMapUv * ${KACHEL.flur[0].toFixed(1)}, lage = (ort - ecke) / mass, ueber = max(-lage, lage - 1.0) * mass;
+      vec3 flur = mix(texture2D(flurkarte, vec2(lage.x, 1.0 - lage.y)).rgb, texture2D(fernflur, vec2(ort.x, -ort.y) / ${FERN.toFixed(1)} + 0.5).rgb, smoothstep(0.0, 60.0, max(ueber.x, ueber.y)));
+      float schwankung = texture2D(map, vMapUv * 0.091).g + texture2D(map, vMapUv.yx * 0.0173).g - 1.0;
+      diffuseColor.rgb *= flur * mix(texture2D(map, vMapUv).rgb, texture2D(acker, vMapUv).rgb, smoothstep(0.0, 0.05, flur.r - flur.g)) * max(0.3, 1.0 + 0.6 * schwankung);`);
+  };
+  return m;
+}
+const alleStoffe = (mehr) => ({
+  schlicht: stoff(mehr),
+  ...Object.fromEntries(Object.entries(FASSADEN).map(([k, map]) => [k, stoff({ map, ...mehr })])),
+  ...Object.fromEntries(Object.keys(BILDER).map((k) => [k, kachelstoff(k, mehr)])),
+  flur: flurstoff(mehr),
+  wasser: new THREE.MeshStandardMaterial({
+    side: THREE.DoubleSide, color: '#46534a', roughness: 0.16, normalMap: wellen, normalScale: new THREE.Vector2(0.16, 0.16), envMap: spiegelbild, envMapIntensity: 0.75, ...mehr,
+  }),
+});
+const STOFF = alleStoffe(), GEWAEHLT = alleStoffe({ emissive: '#c0341f', emissiveIntensity: 0.4 });
+const BELEGSTOFF = Object.fromEntries(Object.entries(BELEGE)
+  .map(([k, [, farbe]]) => [k, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color: farbe })]));
+const [NEUTRAL, NEUTRAL_NASS] = ['#a9a598', '#8199a3'].map((color) => new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, color }));
+
+const hauptVon = {};
+hauptbauten.forEach((h) => h.objekte.forEach((id) => { hauptVon[id] = h; }));
+const netze = [], GELAENDE = ['umgebung', 'hoehe'], v3 = new THREE.Vector3();
+function insBild(t, o) {
+  for (const [art, { pos, uv, farbe }] of Object.entries(t)) {
+    if (!pos.length) continue;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(farbe, 3));
+    g.computeVertexNormals();
+    if (art === 'flur' && GELAENDE.includes(o.art)) { // weiche Hänge. Die Dreiecke liegen mit der Rückseite nach oben, daher -1
+      const a = g.attributes.position, n = g.attributes.normal, d = relief.schritt;
+      for (let i = 0; i < a.count; i++) {
+        const x = a.getX(i), z = a.getZ(i);
+        n.setXYZ(i, ...v3.set((gelaende([x + d, z]) - gelaende([x - d, z])) / (2 * d), -1, (gelaende([x, z + d]) - gelaende([x, z - d])) / (2 * d)).normalize());
+      }
+    }
+    const netz = new THREE.Mesh(g, STOFF[art]);
+    netz.castShadow = netz.receiveShadow = true;
+    netz.userData = { o, stoff: art };
+    szene.add(netz);
+    netze.push(netz);
+  }
+}
+for (const o of Object.values(objekte)) {
+  const t = {};
+  baue[o.art](t, o);
+  insBild(t, o);
+}
+{ // Grabensohle unter der Stadt und Hügel am Rand
+  const t = {};
+  deckel(t, TISCH, SOHLE, F.graben);
+  huegel(t, (m) => !RUECKEN.some((o) => drin(m, o.p)));
+  insBild(t, { art: 'umgebung' });
+}
+
+const lage = new THREE.Matrix4(), farbton = new THREE.Color();
+// Blattwerk: linke Bildhälfte dicht (Kern), rechte Hälfte Büschel mit Lücken
+const blattwerk = textur(256, 128, (g) => {
+  g.fillStyle = '#5c5c5c'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1100; i++) {
+    const w = zufall() * 6.28, r = zufall() * (38 + 20 * Math.sin(w * 5)), dicht = i % 3 === 0, v = 95 + Math.floor(zufall() * 160);
+    g.fillStyle = `rgb(${v},${v},${Math.floor(v * 0.9)})`;
+    g.beginPath();
+    g.ellipse(dicht ? zufall() * 122 + 3 : 192 + Math.cos(w) * r, dicht ? zufall() * 128 : 64 + Math.sin(w) * r, 5, 2.6, zufall() * 3.14, 0, 6.29);
+    g.fill();
+  }
+});
+const laubwerk = (kugeln, bueschel, groesser) => {
+  const pos = [], uv = [], normal = [], v = new THREE.Vector3(), q = new THREE.Quaternion();
+  const punkt = (x, y, z, a, b) => { pos.push(x, y, z); uv.push(a, b); normal.push(...v.set(x, y * 0.8 + 0.6, z).normalize()); };
+  for (const [dx, dy, dz, r] of kugeln) {
+    const p = new THREE.IcosahedronGeometry(r, 0).attributes.position;
+    for (let i = 0; i < p.count; i++) punkt(p.getX(i) + dx, p.getY(i) + dy, p.getZ(i) + dz, 0.05 + (p.getX(i) / r + 1) * 0.2, (p.getY(i) / r + 1) / 2);
+  }
+  for (let i = 0; i < bueschel; i++) { // Büschel, gleichmäßig über die Kugel verteilt
+    const h = 1 - (2 * (i + 0.5)) / bueschel, w = i * 2.4, k = Math.sqrt(1 - h * h), r = 1.9 + zufall() * 1.1, g = (0.75 + zufall() * 0.45) * groesser;
+    q.setFromEuler(new THREE.Euler(zufall() * 6.28, zufall() * 6.28, zufall() * 6.28));
+    const ecke = [[-g, -g], [g, -g], [g, g], [-g, g]].map(([a, b]) => v.set(a, b, 0).applyQuaternion(q).toArray());
+    for (const e of [0, 1, 2, 0, 2, 3]) punkt(Math.cos(w) * k * r + ecke[e][0], h * r + 0.3 + ecke[e][1], Math.sin(w) * k * r + ecke[e][2], [0.52, 0.98, 0.98, 0.52][e], [0, 0, 1, 1][e]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  return g;
+};
+const laubstoff = new THREE.MeshLambertMaterial({ map: blattwerk, alphaTest: 0.4, side: THREE.DoubleSide, color: new THREE.Color(2.4, 2.4, 2.4) });
+laubstoff.onBeforeCompile = (sh) => { // Normalen zeigen aus der Krone, auch auf den Rückseiten der Büschel
+  sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+};
+function pflanze(liste, laub) {
+  const krone = new THREE.InstancedMesh(laub, laubstoff, liste.length), stamm = new THREE.InstancedMesh(STAMM, STAMMSTOFF, liste.length);
+  liste.forEach(([x, y, z, s], i) => {
+    stamm.setMatrixAt(i, lage.makeScale(s, s, s).setPosition(x, y + 2 * s, z));
+    krone.setMatrixAt(i, lage.makeRotationY(zufall() * 6.28).scale(new THREE.Vector3(s, s * (0.95 + zufall() * 0.3), s)).setPosition(x, y + 5.4 * s, z));
+    krone.setColorAt(i, farbton.copy(F.krone).multiplyScalar(0.75 + zufall() * 0.45));
+  });
+  for (const n of [krone, stamm]) { n.castShadow = true; szene.add(n); }
+  stamm.receiveShadow = true;
+}
+const STAMM = new THREE.CylinderGeometry(0.2, 0.32, 4, 5, 1, true), STAMMSTOFF = new THREE.MeshLambertMaterial({ color: F.stamm });
+pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 1.4]], 70, 1));
+{ // Umland: einfachere Kronen, in Blöcken von 1100 m, damit nur sichtbare gezeichnet werden
+  const bloecke = {}, laub = laubwerk([[0, 0, 0, 2.1], [0.7, 1, 0.4, 1.4]], 26, 1.25);
+  for (const [px, py, s] of umland.baeume) {
+    const p = welt([px, py]);
+    (bloecke[p.map((w) => Math.floor(w / 1100))] ??= []).push([p[0], gelaende(p), p[1], s * (0.8 + zufall() * 0.4)]);
+  }
+  for (const liste of Object.values(bloecke)) pflanze(liste, laub);
+}
+
+{ // Wald jenseits des Rahmens: eine grobe Krone je 40 m, wo die Fernflur Waldfarbe zeigt. Weiter weg genügt die Farbe
+  const n = FERN / 40, c = document.createElement('canvas'), bloecke = {}, laub = laubwerk([[0, 0, 0, 1]], 0, 1), stoff = new THREE.MeshLambertMaterial();
+  c.width = c.height = n;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(fernflur.image, 0, 0, n, n);
+  const bild = g.getImageData(0, 0, n, n).data;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = (j * n + i) * 4, p = [i, j].map((w) => (w + 0.5 + (zufall() - 0.5) * 0.7) * 40 - FERN / 2);
+    const weg = Math.max(RAHMEN[0][0] - p[0], p[0] - RAHMEN[2][0], RAHMEN[0][1] - p[1], p[1] - RAHMEN[2][1]);
+    if (weg > 210 && weg < 4200 && bild[k] * 0.21 + bild[k + 1] * 0.72 + bild[k + 2] * 0.07 < 101) (bloecke[p.map((w) => Math.floor(w / 2000))] ??= []).push(p);
+  }
+  for (const liste of Object.values(bloecke)) {
+    const kronen = new THREE.InstancedMesh(laub, stoff, liste.length);
+    liste.forEach((p, i) => {
+      const r = 21 + zufall() * 9;
+      kronen.setMatrixAt(i, lage.makeRotationY(zufall() * 6.28).scale(v3.set(r, 11 + zufall() * 8, r)).setPosition(p[0], gelaende(p) + 5, p[1]));
+      kronen.setColorAt(i, farbton.copy(F.krone).multiplyScalar(0.38 + zufall() * 0.26));
+    });
+    szene.add(kronen);
+  }
+}
+
+// ---------- Bedienung ----------
+
+const kamera = new THREE.PerspectiveCamera(38, 1, 8, 20000);
+const steuerung = new OrbitControls(kamera, leinwand);
+Object.assign(steuerung, { enableDamping: true, dampingFactor: 0.09, minDistance: 18, maxDistance: 4500, keyPanSpeed: 30, screenSpacePanning: false, zoomToCursor: true });
+steuerung.listenToKeyEvents(leinwand);
+const blickauf = (ziel, von, hoehe) => ({ blick: new THREE.Vector3(...hoch(welt(ziel), 0)), ort: new THREE.Vector3(...hoch(welt(von), hoehe)) });
+const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([7000, 300], [6700, 14900], 2850);
+
+let schmutzig = true, flug = null, gewaehlt = null;
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+function fliege(blick, ort) {
+  flug = { t0: performance.now(), dauer: ruhig.matches ? 0 : 1100, b0: steuerung.target.clone(), o0: kamera.position.clone(), blick, ort };
+}
+leinwand.addEventListener('pointerdown', () => { flug = null; });
+leinwand.addEventListener('wheel', () => { flug = null; }, { passive: true });
+
+const marken = hauptbauten.map((h, i) => {
+  const kiste = new THREE.Box3();
+  for (const n of netze) if (h.objekte.includes(n.userData.o.id)) kiste.expandByObject(n);
+  h.mitte = kiste.getCenter(new THREE.Vector3()).setY(0);
+  h.groesse = kiste.getSize(new THREE.Vector3()).setY(0).length();
+  const b = $('marken').appendChild(document.createElement('b'));
+  b.textContent = i + 1;
+  const punkt = new THREE.Vector3(h.mitte.x, kiste.max.y + 5, h.mitte.z);
+  if (h.id === 'h-wall') punkt.set(...hoch(welt([6227, 1760]), 12)); // Mitte der Stadt wäre irreführend
+  if (h.marke) h.mitte.copy(punkt.set(...hoch(welt(h.marke), 14 + gelaende(welt(h.marke))))).setY(0);
+  h.marke = punkt;
+  return { h, b, punkt };
+});
+const knoepfe = hauptbauten.map((h, i) => {
+  const k = document.createElement('button'), nr = document.createElement('span'), name = document.createElement('span');
+  k.type = 'button';
+  nr.textContent = i + 1;
+  name.textContent = h.name;
+  k.append(nr, name);
+  k.addEventListener('click', () => waehle(h, true));
+  if (h.ort !== hauptbauten[i - 1]?.ort) {
+    $('bauten').appendChild(document.createElement('h2')).textContent = h.ort;
+    $('bauten').appendChild(document.createElement('ol')).start = i + 1;
+  }
+  $('bauten').lastChild.appendChild(document.createElement('li')).append(k);
+  return k;
+});
+for (const [text, farbe] of Object.values(BELEGE)) {
+  const li = $('belege').appendChild(document.createElement('li')), i = document.createElement('i');
+  i.style.background = farbe;
+  li.append(i, text);
+}
+$('belege').appendChild(document.createElement('li')).textContent = 'Die Farbe gilt für Lage und Grundriss, bei Wohnblöcken und Dörfern für die Häuserzeilen. Höhen sind meist aus Neuf-Brisach übertragen oder aus Fotos geschätzt.';
+
+const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'saar', 'strasse', 'bach', 'teich', 'bahn', 'friedhof'];
+function faerbe() {
+  const beleg = $('mit-beleg').checked, plan = $('mit-plan').checked;
+  for (const n of netze) {
+    const { o, stoff: art } = n.userData;
+    n.visible = !(plan && OHNE_PLAN.includes(o.art));
+    n.material = gewaehlt?.objekte.includes(o.id) ? GEWAEHLT[art]
+      : !beleg ? STOFF[art]
+      : ['wasser', 'rinne', 'saar', 'bach', 'teich'].includes(o.art) ? (art === 'wasser' ? NEUTRAL_NASS : NEUTRAL)
+      : ['land', 'umgebung', 'boden', 'hoehe'].includes(o.art) ? NEUTRAL : BELEGSTOFF[o.beleg];
+  }
+  $('belege').hidden = !beleg;
+  renderer.shadowMap.needsUpdate = schmutzig = true;
+}
+
+function waehle(h, hinfliegen) {
+  gewaehlt = h;
+  knoepfe.forEach((k, i) => k.setAttribute('aria-current', hauptbauten[i] === h));
+  marken.forEach((m) => m.b.classList.toggle('aktiv', m.h === h));
+  $('tafel').hidden = !h;
+  faerbe();
+  if (!h) return;
+  $('name').textContent = h.name;
+  $('datierung').textContent = h.datierung + (h.nr ? `. Im Plan von 1767: Nr. ${h.nr}` : '');
+  $('text').textContent = h.text;
+  $('beleg').textContent = `Beleggrad: ${BELEGE[h.beleg][0]}`;
+  $('foto').hidden = !h.foto;
+  $('quellen').replaceChildren(...h.quellen.map((q) => {
+    const li = document.createElement('li'), a = li.appendChild(document.createElement('a'));
+    Object.assign(a, { href: quellen[q].url, textContent: quellen[q].titel, target: '_blank', rel: 'noopener' });
+    return li;
+  }));
+  if (!hinfliegen) return;
+  const weit = h.weite ?? THREE.MathUtils.clamp(h.groesse * 2.1, 170, 1300);
+  const von = kamera.position.clone().sub(steuerung.target).setY(0).normalize();
+  fliege(h.mitte.clone(), h.mitte.clone().addScaledVector(von, weit * 0.78).setY(weit * 0.62));
+}
+function schliesse() {
+  const i = hauptbauten.indexOf(gewaehlt);
+  waehle(null);
+  knoepfe[i]?.focus();
+}
+$('zu').addEventListener('click', schliesse);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && gewaehlt) schliesse(); });
+for (const [id, z] of [['uebersicht', START], ['alle-orte', ALLES]]) $(id).addEventListener('click', () => { waehle(null); fliege(z.blick.clone(), z.ort.clone()); });
+$('mit-beleg').addEventListener('change', faerbe);
+
+// Die Karte von 1882 liegt auf dem Gelände, der Plan von 1767 darüber
+let planflaechen;
+function legeAus(datei, x0, y0, x1, y1, teile, hoehe) {
+  const bild = new THREE.TextureLoader().load(`data/${datei}.jpg`, () => { schmutzig = true; });
+  bild.colorSpace = THREE.SRGBColorSpace;
+  bild.anisotropy = 8;
+  const g = new THREE.PlaneGeometry((x1 - x0) * M, (y1 - y0) * M, ...teile).rotateX(-Math.PI / 2), p = g.attributes.position;
+  const [mx, mz] = welt([(x0 + x1) / 2, (y0 + y1) / 2]);
+  for (let i = 0; i < p.count; i++) { const h = gelaende([p.getX(i) + mx, p.getZ(i) + mz]); p.setY(i, h ? h + 0.9 : hoehe); }
+  g.computeVertexNormals();
+  const n = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map: bild }));
+  n.position.set(mx, 0, mz);
+  n.receiveShadow = true;
+  szene.add(n);
+  return n;
+}
+$('mit-plan').addEventListener('change', () => {
+  planflaechen ??= [legeAus('plan-1767', X0, Y0, X1, Y1, [1, 1], 0.2), legeAus('karte-1882', RX0, RY0, RX1, RY1, [175, 178], 0.05)];
+  for (const n of planflaechen) n.visible = $('mit-plan').checked;
+  faerbe();
+});
+
+const strahl = new THREE.Raycaster();
+function unterZeiger(e) {
+  const r = leinwand.getBoundingClientRect();
+  strahl.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2), kamera);
+  return hauptVon[strahl.intersectObjects(netze.filter((n) => n.visible), false)[0]?.object.userData.o.id];
+}
+let gedrueckt = null;
+leinwand.addEventListener('pointerdown', (e) => { gedrueckt = [e.clientX, e.clientY]; });
+leinwand.addEventListener('pointerup', (e) => {
+  if (!gedrueckt || Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 5) return; // war Drehen, kein Klick
+  const h = unterZeiger(e);
+  if (h) waehle(h, false);
+});
+leinwand.addEventListener('pointermove', (e) => {
+  if (e.buttons) return;
+  const h = unterZeiger(e);
+  leinwand.style.cursor = h ? 'pointer' : 'grab';
+  leinwand.title = h?.name ?? '';
+});
+
+new ResizeObserver(() => {
+  const { clientWidth: b, clientHeight: h } = leinwand.parentElement;
+  renderer.setSize(b, h, false);
+  kamera.aspect = b / h;
+  kamera.updateProjectionMatrix();
+  schmutzig = true;
+}).observe(leinwand.parentElement);
+
+kamera.position.copy(START.ort);
+steuerung.target.copy(START.blick);
+faerbe();
+const GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(RAHMEN[0], 0)), new THREE.Vector3(...hoch(RAHMEN[2], 0)));
+const v = new THREE.Vector3(), HOEHE_MIN = 13;
+renderer.setAnimationLoop((jetzt) => {
+  if (flug) {
+    const s = flug.dauer ? Math.min(1, Math.max(0, (jetzt - flug.t0) / flug.dauer)) : 1, w = s * s * (3 - 2 * s);
+    steuerung.target.lerpVectors(flug.b0, flug.blick, w);
+    kamera.position.lerpVectors(flug.o0, flug.ort, w);
+    if (s === 1) flug = null;
+    schmutzig = true;
+  }
+  steuerung.target.clamp(GRENZE.min, GRENZE.max);
+  steuerung.target.y = gelaende([steuerung.target.x, steuerung.target.z]);
+  const vorher = kamera.position.distanceTo(steuerung.target);
+  steuerung.maxPolarAngle = Math.min(1.45, Math.acos(Math.min(1, HOEHE_MIN / vorher))); // nicht zwischen die Häuser tauchen
+  const bewegt = steuerung.update(), boden = gelaende([kamera.position.x, kamera.position.z]) + HOEHE_MIN;
+  if (kamera.position.y < boden) { // nicht in die Hänge tauchen
+    kamera.position.y = boden;
+    kamera.lookAt(steuerung.target);
+  }
+  if (!bewegt && !schmutzig) return; // nur zeichnen, wenn sich etwas ändert
+  schmutzig = false;
+  const abstand = kamera.position.distanceTo(steuerung.target);
+  kamera.near = Math.max(0.5, abstand * 0.03); // wandert mit, sonst flimmern Wege auf den Wiesen
+  kamera.updateProjectionMatrix();
+  Object.assign(szene.fog, { near: abstand * 0.9 + 700, far: abstand * 0.9 + 12500 });
+  himmel.position.copy(kamera.position);
+  himmel.scale.setScalar(9000);
+  schattenNach(steuerung.target, abstand);
+  renderer.render(szene, kamera);
+  const { clientWidth: b, clientHeight: h } = leinwand;
+  const belegt = [];
+  for (const m of marken) { // was eine andere Nummer überdecken würde, entfällt, bis man näher kommt
+    v.copy(m.punkt).project(kamera);
+    const x = ((v.x + 1) / 2) * b, y = ((1 - v.y) / 2) * h;
+    m.b.hidden = v.z > 1 || (m.h !== gewaehlt && belegt.some(([p, q]) => Math.abs(p - x) < 20 && Math.abs(q - y) < 18));
+    if (!m.b.hidden) belegt.push([x, y]);
+    m.b.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+  }
+});
+$('meldung').hidden = true;

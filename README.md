@@ -1,0 +1,59 @@
+# Saarlouis 1870
+
+Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Fraulautern und Lisdorf, wie sie zwischen 1870 und 1887 ausgesehen haben könnten. Privates Hobbyprojekt, gebaut mit [three.js](https://threejs.org/) aus historischen Karten und öffentlichen Quellen.
+
+- Festung mit Wällen, Gräben und Toren nach dem Plan von 1767, Umland nach den Messtischblättern von 1882
+- 33 Orte und Bauten mit Beschreibung, Datierung und Quellen
+- Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
+- Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
+
+## Starten
+
+Es gibt keinen Build und nichts zu installieren. Die Seite braucht einen lokalen Webserver und einen Browser mit WebGL:
+
+```sh
+python -m http.server 8000
+```
+
+Danach <http://localhost:8000> öffnen. Ziehen dreht, das Mausrad zoomt, die Pfeiltasten verschieben. Ein Klick auf einen Bau oder einen Listeneintrag öffnet die Beschreibung.
+
+## Aufbau
+
+| Pfad | Inhalt |
+|---|---|
+| `index.html`, `app.js` | Oberfläche und Modell |
+| `data/stadt.json` | Festungsstadt: Grundrisse, Bauten, Quellen |
+| `data/umland.json` | Nachbarorte, Saar, Straßen, Bahn, Fluren |
+| `data/hoehen.json` | Höhenraster bis 14 km um die Stadt |
+| `data/fernflur.jpg` | Wald, Wiesen, Felder und Straßen außerhalb des Kartenrahmens |
+| `tools/check.mjs` | Prüft die Modelldaten: `node tools/check.mjs` |
+| `tools/overlay.py` | Zeichnet die Objekte zur Kontrolle über eine Karte (braucht Pillow) |
+| `three/` | three.js, lokal eingebunden |
+
+Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
+
+## Grenzen des Modells
+
+- Wohnhäuser sind Typen, kein einzelnes ist rekonstruiert.
+- Die Höhen von Wall und Graben sind von der Schwesterfestung Neuf-Brisach übertragen, für Saarlouis also nicht belegt.
+- Im Umland sind Abweichungen von 10 bis 25 Metern möglich.
+- Außerhalb des Kartenrahmens sind Orte, Wald und Wiesen vereinfacht. Wo keine Karte von 1882 vorlag, gelten die heutigen Waldgrenzen.
+- Das Fort Rauch zwischen Stadt und Lisdorf fehlt, weil die Karte von 1882 es nicht mehr zeigt.
+
+## Quellen und Lizenzen
+
+| Material | Herkunft | Lizenz |
+|---|---|---|
+| `data/plan-1767.jpg` | [Plan de Sarrelouis, 1767](https://commons.wikimedia.org/wiki/File:Plan_de_Sarrelouis_-_btv1b53100452z.jpg), BnF, zugeschnitten | gemeinfrei |
+| `data/karte-1882.jpg` | Messtischblätter [6606 Saarlouis](https://www.deutschefotothek.de/documents/obj/71057033) und [6706 Ludweiler](https://www.deutschefotothek.de/documents/obj/71057066), SLUB / Deutsche Fotothek, zusammengesetzt, gedreht und eingepasst | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de) |
+| `data/fernflur.jpg` | aus denselben Messtischblättern und [6605 Gr. Hemmersdorf](https://www.oldmapsonline.org/map/slub/10000522), SLUB / Deutsche Fotothek, berechnet und ergänzt; Waldgrenzen außerhalb der Blätter von OpenStreetMap | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de), ODbL |
+| `data/grosser-markt-1900.jpg` | [Großer Markt um 1900](https://commons.wikimedia.org/wiki/File:Saarlouis_Gro%C3%9Fer_Markt_1900.jpg), Wikimedia Commons | gemeinfrei |
+| Lage, Maßstab und erhaltene Bauten | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright) | ODbL |
+| Höhen der Hügel | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), vergröbert | siehe Link |
+| Höhen in Neuf-Brisach | [IGN](https://geoservices.ign.fr/) | siehe Link |
+| `data/texturen/` | [Poly Haven](https://polyhaven.com/textures) | CC0 |
+| `three/` | three.js | [MIT](three/LICENSE) |
+
+Die Einzelnachweise zu den Bauten stehen in der Infotafel des Modells. Fotos des Städtischen Museums Saarlouis sind nur verlinkt.
+
+Der eigene Code (`index.html`, `app.js`, `tools/`) steht unter der [MIT-Lizenz](LICENSE). Sie gilt nicht für `data/` und `three/`, dort gelten die Lizenzen aus der Tabelle. Die JSON-Dateien in `data/` enthalten Angaben aus OpenStreetMap und den Messtischblättern, bei Weitergabe sind deren Bedingungen zu beachten.

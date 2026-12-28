@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saarlouis und Nachbarorte um 1870</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --papier: #efe6d2; --papier-dunkel: #e2d6bb; --tinte: #2a251f; --tinte-leise: #655a49;
+  --rot: #9c3327; --raum: #1f2a2b;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; grid-template-columns: 19rem minmax(0, 1fr);
+  background: var(--raum); color: var(--tinte);
+  font: 1rem/1.45 "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+}
+a { color: var(--rot); }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--rot); outline-offset: 2px; }
+
+#legende { height: 100vh; overflow-y: auto; scrollbar-color: var(--tinte-leise) var(--papier); padding: 1.25rem 1rem 1.5rem; background: var(--papier); }
+#legende .rahmen { border: 4px double var(--tinte); padding: 1.1rem .75rem 1rem; }
+h1 { margin: 0 .25rem .35rem; font-size: 1.6rem; line-height: 1.15; font-weight: 400; }
+#legende p { margin: 0 .25rem 1rem; color: var(--tinte-leise); font-size: .9rem; }
+#bauten ol { list-style: none; margin: 0; padding: 0; }
+#bauten h2 { margin: 1rem .25rem .2rem; font-size: 1.1rem; font-weight: 400; border-bottom: 1px solid var(--tinte); }
+#bauten button {
+  display: grid; grid-template-columns: 1.9rem 1fr; width: 100%; padding: .3rem .25rem;
+  border: 0; background: none; text-align: left; line-height: 1.3;
+}
+#bauten button:hover { background: var(--papier-dunkel); }
+#bauten button[aria-current=true] { background: var(--rot); color: #fff; }
+#bauten span { font-variant-numeric: tabular-nums; }
+.schalter { display: block; padding: .3rem .25rem; cursor: pointer; }
+.schalter input { width: 1rem; height: 1rem; margin: 0 .5rem 0 0; accent-color: var(--rot); vertical-align: -.1rem; }
+.blick { margin: .6rem .25rem 0; padding: .4rem .8rem; border: 1px solid var(--tinte); background: none; }
+.blick:hover { background: var(--papier-dunkel); }
+#belege { margin: .25rem .25rem .5rem; padding: 0; list-style: none; font-size: .9rem; }
+#belege i { display: inline-block; width: .9rem; height: .9rem; margin-right: .5rem; vertical-align: -.1rem; }
+details { margin: 1rem .25rem 0; font-size: .9rem; }
+summary { cursor: pointer; }
+details li { margin: .3rem 0; }
+details ul { padding-left: 1.1rem; }
+
+main { position: relative; height: 100vh; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
+#meldung { position: absolute; inset: 0; display: grid; place-content: center; padding: 2rem; color: var(--papier); text-align: center; }
+#marken { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#marken b {
+  position: absolute; left: 0; top: 0; min-width: 1.45rem; padding: 0 .25rem; text-align: center;
+  font: .85rem/1.45rem "Palatino Linotype", Palatino, Georgia, serif; font-variant-numeric: tabular-nums;
+  background: var(--papier); color: var(--tinte); border: 1px solid var(--tinte);
+}
+#marken b.aktiv { background: var(--rot); color: #fff; border-color: #fff; z-index: 1; }
+#tafel {
+  position: absolute; right: 1rem; top: 1rem; width: min(23rem, calc(100% - 2rem)); max-height: calc(100% - 2rem);
+  overflow-y: auto; padding: 1.1rem 1.25rem 1.2rem; background: var(--papier); border: 4px double var(--tinte);
+}
+#tafel h2 { margin: 0 4.5rem .15rem 0; font-size: 1.35rem; font-weight: 400; line-height: 1.2; }
+#tafel p { margin: 0 0 .7rem; }
+#datierung { color: var(--tinte-leise); }
+#zu { position: absolute; top: .9rem; right: 1rem; padding: .15rem .5rem; border: 1px solid var(--tinte); background: none; font-size: .9rem; }
+#zu:hover { background: var(--papier-dunkel); }
+#tafel figure { margin: 0 0 .7rem; }
+#tafel img { display: block; width: 100%; height: auto; }
+#tafel figcaption, #quellen { font-size: .9rem; color: var(--tinte-leise); }
+#quellen { margin: 0; padding-left: 1.1rem; }
+[hidden] { display: none !important; }
+
+@media (max-width: 48rem) {
+  body { grid-template-columns: 1fr; grid-template-rows: 62vh auto; }
+  main { grid-row: 1; height: 62vh; }
+  #legende { height: auto; }
+  #tafel { top: auto; bottom: .5rem; right: .5rem; max-height: 60%; }
+}
+</style>
+<script type="importmap">{"imports": {"three": "./three/three.module.js"}}</script>
+</head>
+<body>
+<nav id="legende" aria-label="Bauten und Ansicht">
+  <div class="rahmen">
+    <h1>Saarlouis und Nachbarorte um 1870</h1>
+    <p>Festungsstadt nach dem Plan von 1767, historischen Fotos und den Maßen der Schwesterfestung Neuf-Brisach. Roden, Fraulautern, Lisdorf und der Horizont nach den Karten von 1882.</p>
+    <label class="schalter"><input type="checkbox" id="mit-plan">Plan von 1767 und Karte von 1882 einblenden</label>
+    <label class="schalter"><input type="checkbox" id="mit-beleg">Beleggrad einfärben</label>
+    <ul id="belege" hidden></ul>
+    <button class="blick" id="uebersicht" type="button">Ganze Stadt zeigen</button>
+    <button class="blick" id="alle-orte" type="button">Alle Orte zeigen</button>
+    <div id="bauten"></div>
+    <details>
+      <summary>Quellen und Grenzen des Modells</summary>
+      <ul>
+        <li>Grundrisse: <a href="https://commons.wikimedia.org/wiki/File:Plan_de_Sarrelouis_-_btv1b53100452z.jpg" target="_blank" rel="noopener">Plan de Sarrelouis, 1767</a> (BnF, gemeinfrei).</li>
+        <li>Lage, Maßstab und erhaltene Bauten: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL).</li>
+        <li>Höhen von Wall und Graben: gemessen am heutigen Neuf-Brisach (Daten: <a href="https://geoservices.ign.fr/" target="_blank" rel="noopener">IGN</a>). Für Saarlouis sind sie übertragen, nicht belegt.</li>
+        <li>Roden, Fraulautern, Lisdorf, Steinrausch, Saar, Straßen und Bahn sowie die Landschaft am Horizont: Messtischblätter 1882, <a href="https://www.deutschefotothek.de/documents/obj/71057033" target="_blank" rel="noopener">6606 Saarlouis</a>, <a href="https://www.deutschefotothek.de/documents/obj/71057066" target="_blank" rel="noopener">6706 Ludweiler</a> und <a href="https://www.oldmapsonline.org/map/slub/10000522" target="_blank" rel="noopener">6605 Gr. Hemmersdorf</a>, SLUB / Deutsche Fotothek, <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.de" target="_blank" rel="noopener">CC BY-SA 4.0</a>. Zusammengesetzt, gedreht und auf den Plan von 1767 eingepasst. Abweichungen von 10 bis 25 Metern sind möglich.</li>
+        <li>Höhenzüge wie Limberg, Saargau, Litermont und Steinrausch: heutige Höhen, auf 100 Meter vergröbert und nicht überhöht, ohne die Halden bei Ensdorf und Dillingen (<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>). Das Tal ist eben dargestellt.</li>
+        <li>Außerhalb des Kartenrahmens ist alles vereinfacht: Wald und Wiesen hat ein Programm aus den Zeichen der Karte gelesen, Wallerfangen, Beaumarais, Picard, Dillingen und die übrigen Orte sind Häuserzeilen ohne eigene Beschreibung. Wo keine Karte von 1882 vorlag, vor allem hinter Felsberg, gelten die heutigen Waldgrenzen (OpenStreetMap).</li>
+        <li>Alter Friedhof Fraulautern: Lage und Umriss nach der Karte. Mauer, Tor, Wege und Gräber sind vermutet, ein Bild der Kapelle von außen vor 1944 fehlt.</li>
+        <li>Wohnhäuser sind Typen. Kein einzelnes Haus ist rekonstruiert.</li>
+        <li>Verlauf der Äcker, Obstbäume und Beete ist angedeutet. Wald, Wiesen und Gärten folgen der Karte.</li>
+        <li>Nicht dargestellt ist das Fort Rauch zwischen Stadt und Lisdorf. Eine ältere preußische Karte zeigt es, die von 1882 nicht mehr.</li>
+        <li>Oberflächen: <a href="https://polyhaven.com/textures" target="_blank" rel="noopener">Poly Haven</a> (CC0).</li>
+        <li>Fotos des Städtischen Museums sind verlinkt, nicht eingebunden.</li>
+      </ul>
+    </details>
+  </div>
+</nav>
+<main>
+  <canvas id="bild" tabindex="0" aria-label="3D-Modell der Festungsstadt. Ziehen dreht, Mausrad zoomt, Pfeiltasten verschieben. Alle Bauten stehen auch in der Liste."></canvas>
+  <div id="marken" aria-hidden="true"></div>
+  <div id="meldung" role="status">Modell wird geladen. Bleibt diese Meldung stehen, die Seite über einen lokalen Server öffnen:<br>python -m http.server 8000</div>
+  <section id="tafel" aria-live="polite" aria-labelledby="name" hidden>
+    <h2 id="name"></h2>
+    <button id="zu" type="button">Schließen</button>
+    <p id="datierung"></p>
+    <figure id="foto" hidden>
+      <img src="data/grosser-markt-1900.jpg" width="552" height="364" alt="Großer Markt mit der Kirche St. Ludwig um 1900" loading="lazy">
+      <figcaption>Ansichtskarte um 1900, also nach der Zeit des Modells. Wikimedia Commons, gemeinfrei.</figcaption>
+    </figure>
+    <p id="text"></p>
+    <p id="beleg"></p>
+    <ul id="quellen"></ul>
+  </section>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

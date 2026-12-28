@@ -1,0 +1,47 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Projekt
+
+**Saarlouis 1870**: klickbares 3D-Modell der Festungsstadt Saarlouis mit Roden, Fraulautern, Lisdorf und dem Horizont bis 14 km, Zeitraum 1870-1887. Statische Seite mit three.js, ohne Build, Paketmanager und Linter. Oberfläche, Bezeichner, Kommentare und Datenfelder sind deutsch.
+
+## Befehle
+
+```sh
+python -m http.server 8000      # Seite unter http://localhost:8000 (file:// geht nicht: Module und fetch)
+node tools/check.mjs            # einziger Test: Geometrie, Quellen, Passpunkte, Kollisionen, Naht; nach jeder Änderung an data/*.json
+python -I tools/overlay.py data/karte-1882.jpg AUSGABE.jpg [x0 y0 x1 y1] [gitter]   # Objekte über die Karte zeichnen (braucht Pillow)
+```
+
+- `overlay.py` nimmt für den Plan von 1767 nur den Originalscan (nicht im Repo, Link in `index.html`). `data/plan-1767.jpg` ist auf `meta.tisch` zugeschnitten und ergäbe falsche Koordinaten.
+- `check.mjs` prüft nur Daten. Änderungen an `app.js` im Browser ansehen, auch mit den Schaltern „Plan … einblenden“ und „Beleggrad einfärben“.
+
+## Architektur
+
+Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen, dann Bedienung und Zeichenschleife.
+
+**Koordinaten.** Alle Daten außer `hoehen.json` stehen in Pixeln des Originalscans von 1767 (x rechts, y unten), auch das Umland, dort auch negativ. `welt()` rechnet mit `meta.m_pro_px` in Meter `[x, z]` um. Höhe 0 ist der ebene Talboden, die Grabensohle liegt bei `SOHLE`. Im Umland hebt `gelaende(p)` auf die Hügel aus `hoehen.json` (Raster 100 m, ±14 km um die Tischmitte, 0 = 182 m NN, Talboden bis 190,5 m eben).
+
+**Daten.**
+- `stadt.json`: Festungsstadt innerhalb von `meta.tisch`. `umland.json`: alles außerhalb bis `meta.rahmen`, dazu `flur`, `pfade` und `baeume`. An der Tischkante muss das Wasser beider Dateien zusammenpassen (Naht-Prüfung).
+- `objekte[]`: Geometrie mit `id`, `art`, `beleg` und je nach `art` weiteren Feldern. Polygone laufen im Uhrzeigersinn. `front` zählt die ersten Punkte, die einen Wall tragen, der Rest ist offene Kehle. Die Häuser einer Zeile (`zeilen`) stehen auf der Seite von `nachInnen(a, b)`, auf der Karte also rechts der Laufrichtung. Der `hinweis` in `umland.json` sagt „links“, das gilt nur bei y nach oben.
+- `hauptbauten[]`: Einträge in Liste und Infotafel. Sie verweisen über `objekte` auf Objekt-ids und über `quellen` auf das Quellenverzeichnis.
+- `fernflur.jpg`: Bodenfarben außerhalb von `meta.rahmen`, ±14 km um die Tischmitte (`FERN` in `app.js`). Innerhalb malt `flurkarte` die Farben aus `flur`. Grobe Baumkronen entstehen in `app.js`, wo das Bild Waldfarbe zeigt.
+- Drei Arten tragen Besonderheiten: `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt alle Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
+- `umland.json` hat Zeilen mit bis zu 237.000 Zeichen: per Skript auswerten, nicht ganz einlesen.
+
+**Von der Art zur Geometrie.** `baue[art](t, o)` schreibt Dreiecke in den Topf `t`, getrennt nach Oberfläche. `insBild()` macht daraus je Oberfläche ein Netz. Die Oberfläche ergibt sich in `OBERFLAECHE` aus der **Identität** des Farbobjekts: Konstanten aus `F`, `ZIEGEL` und `PUTZ` übergeben, ein neues `THREE.Color` landet ohne Textur in `schlicht`.
+
+**Neue `art`:** Eintrag in `baue`, dazu je nach Fall `OHNE_PLAN` und die Ausnahmen in `faerbe()`, die Listen in `check.mjs` (Rahmen, Kollisionen) und `FARBEN` in `overlay.py`.
+
+**Zufall.** `zufall()` hat einen festen Startwert, und die Reihenfolge der Aufrufe zählt. Ein eingefügtes Objekt oder ein zusätzlicher Aufruf kann alle danach erzeugten Häuser, Bäume und Äcker verändern.
+
+**Zeichnen nur bei Bedarf.** Nach jeder sichtbaren Änderung `schmutzig = true` setzen, bei geänderten Schattenwerfern auch `renderer.shadowMap.needsUpdate = true`.
+
+## Regeln für Inhalte
+
+- Jedes Objekt und jeder Hauptbau trägt einen ehrlichen `beleg`: `belegt`, `plan`, `karte`, `analogie` (Neuf-Brisach) oder `vermutet`. Belege aus Saarlouis gehen vor Werten aus Neuf-Brisach, von dort kommen nur Höhen und Haustypen.
+- Nur öffentliche Quellen. Fotos des Städtischen Museums verlinken, nie einbinden.
+- Neue Quellen und bekannte Lücken auch in `index.html` unter „Quellen und Grenzen des Modells“ nachtragen.
+- three.js (r188) liegt absichtlich lokal in `three/`, nicht auf ein CDN umstellen.
