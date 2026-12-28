@@ -119,6 +119,10 @@ for (const [name, l] of [['Ellbach', nach('baeche').linien[0]], ['Prims', prims]
 for (const l of [prims, kanal]) pruefe(l.slice(2).every((c, i) => (l[i + 1][0] - l[i][0]) * (c[0] - l[i + 1][0]) + (l[i + 1][1] - l[i][1]) * (c[1] - l[i + 1][1]) > 0), 'Prims oder Hüttenkanal: Linie läuft zurück');
 for (const q of [kanal[0], kanal.at(-1)]) pruefe(Math.min(...prims.slice(1).map((b, i) => abstand(q, prims[i], b))) * M < 10, `Hüttenkanal: Ende ${q} liegt nicht an der Prims`);
 
+// Dillinger Hütte: kein Schornstein in einer Halle oder im Weiher, keine Halle im Weiher
+const huette = umland.objekte.filter((o) => o.id.startsWith('huette'));
+for (const a of huette) for (const b of huette) if (a !== b && a.art !== 'teich' && b.art !== 'schlot') pruefe(!a.polygon.some((q) => drin(q, b.polygon)), `${a.id}: steht in ${b.id}`);
+
 // Friedhof: die Kapelle steht darauf, sonst kein Haus und keine Straße. Der Steinrausch war 1882 unbebaut
 const ecken = (o) => (o.art === 'dorf' ? [...o.zeilen.map((linie) => vieleck({ linie, tiefe: umland.meta.haustiefe })), ...o.neben] : ['bau', 'dorfkirche'].includes(o.art) ? [o.polygon] : []);
 pruefe(nach('apollonia').polygon.every((q) => drin(q, nach('friedhof').polygon)), 'apollonia: steht nicht auf dem Friedhof');

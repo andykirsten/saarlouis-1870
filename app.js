@@ -264,7 +264,7 @@ const laengsZuerst = (q) => (weite(q[0], q[1]) >= weite(q[1], q[2]) ? q : [q[1],
 
 const STIL = { // Wand, Dach, Fassadenbild
   sonst: [F.sandstein, F.schiefer, 'kaserne'], preussisch: [F.quader, F.schiefer, 'kaserne'], bahnhof: [F.quader, F.schiefer, 'kaserne'], abtei: [PUTZ[0], F.schiefer, 'fassade'],
-  dorf: [PUTZ[1], ZIEGEL[1], 'fassade'], fabrik: [F.backstein, ZIEGEL[2]], gerberei: [PUTZ[3], ZIEGEL[0]],
+  dorf: [PUTZ[1], ZIEGEL[1], 'fassade'], fabrik: [F.backstein, ZIEGEL[2]], huette: [PUTZ[0], ZIEGEL[2]], gerberei: [PUTZ[3], ZIEGEL[0]],
 };
 const umriss = ({ p, breite }) => [...versatz(p, (-breite * M) / 2), ...versatz(p, (breite * M) / 2).reverse()];
 const VORGRAEBEN = Object.values(objekte).filter((o) => o.art === 'vorgraben').map(umriss);
@@ -315,7 +315,11 @@ const baue = {
       if (bild && !o.unterkante) q.forEach((a, i) => stufen(t, a, q[(i + 1) % 4]));
       if (o.geschosse > 1 && deckung === F.schiefer) dachaufbauten(t, q, o.hoehe, first, 9, 17, F.schiefer);
       const seiten = [[q[0], q[1]], [q[2], q[3]]];
-      if (o.stil === 'fabrik') for (const [a, b] of seiten) bogenfenster(t, a, b, Math.round(weite(a, b) / 4.5), 1.8, 1.2, Math.min(3.9, o.hoehe - 0.6));
+      if (o.stil === 'huette') { // nach der Lithografie von 1865: großes Bogenfenster in jedem Giebel, Lüfter auf dem First
+        for (const [a, b] of [[q[1], q[2]], [q[3], q[0]]]) bogenfenster(t, a, b, 1, breite * 0.35, 0.3, Math.min(o.hoehe, breite * 0.4));
+        kasten(t, schwerpunkt(q), richtung(q[0], q[1]), weite(q[0], q[1]) * 0.5, 1.8, o.hoehe + first * 0.8, o.hoehe + first + 0.8, F.latten);
+      }
+      if (['fabrik', 'huette'].includes(o.stil)) for (const [a, b] of seiten) bogenfenster(t, a, b, Math.round(weite(a, b) / 4.5), 1.8, 1.2, Math.min(3.9, o.hoehe - 0.6));
       if (o.stil === 'gerberei') for (const [a, b] of seiten) { // Trockenboden mit Lüftungsläden
         const [x, z] = nachInnen(a, b).map((w) => w * -0.1), e = (p, y) => [p[0] + x, y, p[1] + z];
         viereck(t, e(a, o.hoehe * 0.55), e(b, o.hoehe * 0.55), e(b, o.hoehe), e(a, o.hoehe), F.latten);
@@ -1207,6 +1211,24 @@ pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 
   }
 }
 
+{ // Rauchfahnen, wo ein Schornstein `rauch` trägt. Sie stehen still und treiben mit Westwind nach Osten
+  const ort = [], farbe = [], groesse = [];
+  for (const { p, hoehe } of Object.values(objekte).filter((o) => o.rauch)) for (let i = 0; i < 60; i++) {
+    const [x, z] = schwerpunkt(p), s = (i / 59) ** 1.6, weit = s * 230, r = () => (malzufall() - 0.5) * 14 * s;
+    ort.push(x + SUEDEN[1] * weit + r(), hoehe + 1.5 + 62 * s ** 0.6 + r(), z - SUEDEN[0] * weit + r());
+    farbe.push(...[0.05, 0.047, 0.043].map((w) => w + 0.3 * s), 0.6 * (1 - s)); // wird mit dem Abstand dünner und heller
+    groesse.push(4 + 44 * s);
+  }
+  const g = new THREE.BufferGeometry();
+  for (const [name, werte, n] of [['position', ort, 3], ['color', farbe, 4], ['groesse', groesse, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(werte, n));
+  const stoff = new THREE.PointsMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+  stoff.onBeforeCompile = (s) => { // Durchmesser in Metern, weicher Rand
+    s.vertexShader = s.vertexShader.replace('void main() {', 'attribute float groesse;\nvoid main() {').replace('gl_PointSize = size;', 'gl_PointSize = size * groesse * projectionMatrix[1][1];');
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= 1.0 - smoothstep(0.1, 0.5, length(gl_PointCoord - 0.5));');
+  };
+  szene.add(new THREE.Points(g, stoff));
+}
+
 // ---------- Bedienung ----------
 
 const kamera = new THREE.PerspectiveCamera(38, 1, 8, 20000);
@@ -1233,7 +1255,7 @@ const marken = hauptbauten.map((h, i) => {
   b.textContent = i + 1;
   const punkt = new THREE.Vector3(h.mitte.x, kiste.max.y + 5, h.mitte.z);
   if (h.id === 'h-wall') punkt.set(...hoch(welt([6227, 1760]), 12)); // Mitte der Stadt wäre irreführend
-  if (h.marke) h.mitte.copy(punkt.set(...hoch(welt(h.marke), 14 + gelaende(welt(h.marke))))).setY(0);
+  if (h.marke) h.mitte.copy(punkt.set(...hoch(welt(h.marke), (h.markenhoehe ?? 14) + gelaende(welt(h.marke))))).setY(0);
   h.marke = punkt;
   return { h, b, punkt };
 });

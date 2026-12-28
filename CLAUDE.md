@@ -28,12 +28,14 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 - `objekte[]`: Geometrie mit `id`, `art`, `beleg` und je nach `art` weiteren Feldern. Polygone laufen im Uhrzeigersinn. `front` zählt die ersten Punkte, die einen Wall tragen, der Rest ist offene Kehle. Die Häuser einer Zeile (`zeilen`) stehen auf der Seite von `nachInnen(a, b)`, auf der Karte also rechts der Laufrichtung. Der `hinweis` in `umland.json` sagt „links“, das gilt nur bei y nach oben.
 - `hauptbauten[]`: Einträge in Liste und Infotafel. Sie verweisen über `objekte` auf Objekt-ids und über `quellen` auf das Quellenverzeichnis.
 - `fernflur.jpg`: Bodenfarben außerhalb von `meta.rahmen`, ±14 km um die Tischmitte (`FERN` in `app.js`). Innerhalb malt `flurkarte` die Farben aus `flur`. Grobe Baumkronen entstehen in `app.js`, wo das Bild Waldfarbe zeigt.
-- Vier Arten tragen Besonderheiten: `bach` lässt das letzte Linienstück die Böschung hinablaufen, wenn es in der Saar endet, `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt Dillingen und die übrigen Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
+- Vier Arten tragen Besonderheiten: `bach` lässt das letzte Linienstück die Böschung hinablaufen, wenn es in der Saar endet, `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt Dillingen (ohne die Hütte, die aus eigenen `bau`, `schlot` und `teich` besteht) und die übrigen Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
 - `umland.json` hat Zeilen mit bis zu 237.000 Zeichen: per Skript auswerten, nicht ganz einlesen.
 
 **Von der Art zur Geometrie.** `baue[art](t, o)` schreibt Dreiecke in den Topf `t`, getrennt nach Oberfläche. `insBild()` macht daraus je Oberfläche ein Netz. Die Oberfläche ergibt sich in `OBERFLAECHE` aus der **Identität** des Farbobjekts: Konstanten aus `F`, `ZIEGEL` und `PUTZ` übergeben, ein neues `THREE.Color` landet ohne Textur in `schlicht`. Netze ab 10.000 Dreiecken teilt `stuecke()` in Kacheln von 4 km.
 
 **Licht und Oberflächen.** Jeder Stoff läuft durch `einbetten()`. Das ergänzt Wolkenschatten und die Umgebungsverdeckung aus dem Höhenbild, einer Draufsicht des Kartenrahmens, die nach dem Bau der Netze einmal gezeichnet wird. Im Shader stehen dann `vWelt`, `rauschen` und `umgebung(stufe)` bereit (mittlere Höhe im Umkreis von rund 2^stufe Metern). Bäume sind instanziert, ihre Form entsteht im Shader aus dem Standort. Umlandbäume wechseln ab `GROB` Metern zu einer einfachen Krone.
+
+**Rauch.** Ein `schlot` mit `rauch: true` bekommt eine stehende Rauchfahne. Sie liegt nicht in `netze`, ist also weder anklickbar noch eingefärbt.
 
 **Neue `art`:** Eintrag in `baue`, dazu je nach Fall `OHNE_PLAN` und die Ausnahmen in `faerbe()`, die Listen in `check.mjs` (Rahmen, Kollisionen) und `FARBEN` in `overlay.py`.
 
