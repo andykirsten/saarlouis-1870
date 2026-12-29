@@ -1579,9 +1579,15 @@ let schmutzig = true, belebt = false, uhr = 0, flug = null, gewaehlt = null, auf
 steuerung.addEventListener('change', () => { schmutzig = true; }); // Das Mausrad ruft update() selbst auf, die Zeichenschleife sieht danach keine Bewegung mehr
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
 function fliege(blick, ort) {
+  blick.y = gelaende([blick.x, blick.z]); // dort hält ihn auch die Zeichenschleife
   const lage = (von, nach) => new THREE.Spherical().setFromVector3(v3.subVectors(von, nach)), s0 = lage(kamera.position, steuerung.target), s1 = lage(ort, blick);
   s1.theta = s0.theta + Math.atan2(Math.sin(s1.theta - s0.theta), Math.cos(s1.theta - s0.theta)); // auf dem kürzeren Weg um das Ziel schwenken
-  flug = { t0: performance.now(), dauer: ruhig.matches ? 0 : 1100, b0: steuerung.target.clone(), blick, s0, s1 };
+  flug = { t0: performance.now(), dauer: ruhig.matches ? 0 : Math.min(3000, 1100 + kamera.position.distanceTo(ort) / 2), b0: steuerung.target.clone(), blick, s0, s1 };
+}
+// Zu einem Ort fahren und die Blickrichtung behalten, `weit` ist etwa der Abstand der Kamera
+function fliegeZu({ x, z }, weit) {
+  const von = kamera.position.clone().sub(steuerung.target).setY(0).normalize(), blick = new THREE.Vector3(x, 0, z);
+  fliege(blick, blick.clone().addScaledVector(von, weit * 0.78).setY(gelaende([x, z]) + weit * 0.62));
 }
 leinwand.addEventListener('pointerdown', () => { flug = null; });
 leinwand.addEventListener('wheel', () => { flug = null; }, { passive: true });
@@ -1671,9 +1677,7 @@ function waehle(h, hinfliegen) {
   }));
   if (!hinfliegen) return;
   if (h.ansicht) { const z = blickauf(...h.ansicht); return fliege(z.blick, z.ort); }
-  const weit = h.weite ?? THREE.MathUtils.clamp(h.groesse * 2.1, 170, 1300);
-  const von = kamera.position.clone().sub(steuerung.target).setY(0).normalize();
-  fliege(h.mitte.clone(), h.mitte.clone().addScaledVector(von, weit * 0.78).setY(weit * 0.62));
+  fliegeZu(h.mitte, h.weite ?? THREE.MathUtils.clamp(h.groesse * 2.1, 170, 1300));
 }
 function schliesse() {
   const i = hauptbauten.indexOf(gewaehlt);
@@ -1738,25 +1742,26 @@ $('mit-plan').addEventListener('change', async () => {
 
 const strahl = new THREE.Raycaster();
 strahl.layers.enable(BEWEGT);
-function unterZeiger(e) {
+function unterZeiger(e) { // Schild oder Bau. Ortsnamen haben keinen Listeneintrag `h`, Bauten kein Schild `b`
   const r = leinwand.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  const m = schilder.find(({ h, kasten: k }) => h && k && x > k[0] && x < k[2] && y > k[1] && y < k[3]);
-  if (m) return m.h;
+  const m = schilder.find(({ kasten: k }) => k && x > k[0] && x < k[2] && y > k[1] && y < k[3]);
+  if (m) return m;
   strahl.setFromCamera(new THREE.Vector2((x / r.width) * 2 - 1, 1 - (y / r.height) * 2), kamera);
-  return hauptVon[strahl.intersectObjects([...netze, ...hologramme].filter((n) => n.visible), false)[0]?.object.userData.o.id];
+  return { h: hauptVon[strahl.intersectObjects([...netze, ...hologramme].filter((n) => n.visible), false)[0]?.object.userData.o.id] };
 }
 let gedrueckt = null;
 leinwand.addEventListener('pointerdown', (e) => { gedrueckt = [e.clientX, e.clientY]; });
 leinwand.addEventListener('pointerup', (e) => {
   if (!gedrueckt || Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 5) return; // war Drehen, kein Klick
-  const h = unterZeiger(e);
-  if (h) waehle(h, false);
+  const { h, b, punkt } = unterZeiger(e);
+  if (h) return waehle(h, !!b); // ein Klick auf den Bau selbst öffnet nur die Tafel
+  if (b) { waehle(null); fliegeZu(punkt, 1300); }
 });
 leinwand.addEventListener('pointermove', (e) => {
   if (e.buttons) return;
-  const h = unterZeiger(e);
-  leinwand.style.cursor = h ? 'pointer' : 'grab';
-  leinwand.title = h?.name ?? '';
+  const { h, b } = unterZeiger(e);
+  leinwand.style.cursor = h || b ? 'pointer' : 'grab';
+  leinwand.title = h?.name ?? b?.textContent ?? '';
 });
 
 new ResizeObserver(() => {
@@ -1838,6 +1843,7 @@ function verfeinere() {
 }
 
 const [ECKE0, , ECKE1] = rechteck(...umland.meta.blick), GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(ECKE0, 0)), new THREE.Vector3(...hoch(ECKE1, 0)));
+for (const { punkt } of namen) GRENZE.expandByPoint(punkt); // jeder Ortsname lässt sich anfahren
 const v = new THREE.Vector3(), HOEHE_MIN = 13;
 let gezeichnet = 0;
 renderer.setAnimationLoop((jetzt) => {

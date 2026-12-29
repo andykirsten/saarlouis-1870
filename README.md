@@ -8,6 +8,7 @@ Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Frau
 - Belebte Szenerie mit rund 1.300 Figuren: Spaziergänger, Marktstände, exerzierende Soldaten, Kutschen, Ochsengespanne, Schafherde, Fähren und Züge, die am Bahnhof halten (abschaltbar)
 - Zwanzig Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Westwall, Gustav-Heinemann-Brücke, Walzwerk und neuen Saarlauf bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, erhaltene Bauten von 1870 leuchten golden
 - Schwebende Ortsnamen und ein Kompass, der nach Norden dreht, zentriert und die Ansicht zurücksetzt
+- Ein Klick auf eine Nummer, ein Hologramm-Schild oder einen Ortsnamen fährt die Kamera dorthin
 - Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
 
 ## Starten
