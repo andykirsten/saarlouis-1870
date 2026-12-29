@@ -1628,8 +1628,9 @@ for (const [text, farbe] of Object.values(BELEGE)) {
 $('belege').appendChild(document.createElement('li')).textContent = 'Die Farbe gilt für Lage und Grundriss, bei Wohnblöcken und Dörfern für die Häuserzeilen. Höhen sind meist aus Neuf-Brisach übertragen oder aus Fotos geschätzt.';
 
 const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'bahn', 'friedhof']; // Saar, Bäche und Straßen verdeckt die Karte selbst, außerhalb bleiben sie sichtbar
+let planflaechen;
 function faerbe() {
-  const beleg = $('mit-beleg').checked, plan = $('mit-plan').checked;
+  const beleg = $('mit-beleg').checked, plan = $('mit-plan').checked && !!planflaechen;
   for (const n of netze) {
     const { o, stoff: art } = n.userData;
     n.visible = !(plan && OHNE_PLAN.includes(o.art));
@@ -1701,10 +1702,12 @@ $('zentrieren').addEventListener('click', () => {
   fliege(mitte, kamera.position.clone().sub(steuerung.target).add(mitte));
 });
 
-// Die Karte von 1882 liegt auf dem Gelände, der Plan von 1767 darüber
-let planflaechen;
-function legeAus(datei, x0, y0, x1, y1, teile, hoehe) {
-  const bild = new THREE.TextureLoader().load(`data/${datei}.jpg`, () => { schmutzig = true; });
+// Die Karte von 1882 liegt auf dem Gelände, der Plan von 1767 darüber.
+// Beide Bilder kommen gleich nach dem Start: three.js zeichnet eine Textur ohne Bild schwarz, und beim Umschalten kann der Server schon beendet sein
+const ladePlan = () => Promise.all(['plan-1767', 'karte-1882'].map((datei) => lader.loadAsync(`data/${datei}.jpg`)));
+let planbilder = ladePlan();
+planbilder.catch(() => {}); // gemeldet wird erst beim Umschalten
+function legeAus(bild, x0, y0, x1, y1, teile, hoehe) {
   bild.colorSpace = THREE.SRGBColorSpace;
   bild.anisotropy = 8;
   const g = new THREE.PlaneGeometry((x1 - x0) * M, (y1 - y0) * M, ...teile).rotateX(-Math.PI / 2), p = g.attributes.position;
@@ -1717,9 +1720,19 @@ function legeAus(datei, x0, y0, x1, y1, teile, hoehe) {
   szene.add(n);
   return n;
 }
-$('mit-plan').addEventListener('change', () => {
-  planflaechen ??= [legeAus('plan-1767', X0, Y0, X1, Y1, [1, 1], 0.7), legeAus('karte-1882', RX0, RY0, RX1, RY1, [175, 178], 0.5)];
-  for (const n of planflaechen) n.visible = $('mit-plan').checked;
+$('mit-plan').addEventListener('change', async () => {
+  $('plan-fehler').hidden = true;
+  if ($('mit-plan').checked && !planflaechen) {
+    try {
+      const [plan, karte] = await (planbilder ??= ladePlan());
+      planflaechen ??= [legeAus(plan, X0, Y0, X1, Y1, [1, 1], 0.7), legeAus(karte, RX0, RY0, RX1, RY1, [175, 178], 0.5)];
+    } catch {
+      planbilder = null; // beim nächsten Umschalten neu versuchen
+      $('mit-plan').checked = false;
+      $('plan-fehler').hidden = false;
+    }
+  }
+  for (const n of planflaechen ?? []) n.visible = $('mit-plan').checked;
   faerbe();
 });
 
