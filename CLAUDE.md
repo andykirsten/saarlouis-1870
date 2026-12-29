@@ -15,7 +15,7 @@ python -I tools/overlay.py data/karte-1882.jpg AUSGABE.jpg [x0 y0 x1 y1] [gitter
 ```
 
 - `overlay.py` nimmt für den Plan von 1767 nur den Originalscan (nicht im Repo, Link in `index.html`). `data/plan-1767.jpg` ist auf `meta.tisch` zugeschnitten und ergäbe falsche Koordinaten.
-- `check.mjs` prüft nur Daten. Änderungen an `app.js` im Browser ansehen, auch mit den Schaltern „Plan … einblenden“ und „Beleggrad einfärben“.
+- `check.mjs` prüft Daten und die Positionen aus `leben.js`. Änderungen an `app.js` im Browser ansehen, auch mit den Schaltern „Plan … einblenden“ und „Beleggrad einfärben“.
 
 ## Architektur
 
@@ -26,6 +26,7 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 **Daten.**
 - `stadt.json`: Festungsstadt innerhalb von `meta.tisch`. `umland.json`: alles außerhalb, dazu `flur`, `pfade`, `baeume` und `orte` (schwebende Ortsnamen als `[Name, x, y, Rang]`). `meta.rahmen` ist der Ausschnitt von `karte-1882.jpg` mit feinem Boden, `meta.blick` der größere Bereich, in dem sich die Kamera zentrieren lässt und Objekte stehen dürfen. An der Tischkante muss das Wasser beider Dateien zusammenpassen (Naht-Prüfung).
 - `gegenwart.json`: Hologramme, gleicher Aufbau wie `umland.json`. Die Einträge tragen zusätzlich `jahr` (daran erkennt `app.js` sie) und `ansicht` (Blickziel, Standort und Höhe der Kamera).
+- `leben.json`: Fahrrouten, Markt, Posten, Herde und Äcker der belebten Szenerie. Keine Objekte und keine Listeneinträge, alles gilt als vermutet.
 - `objekte[]`: Geometrie mit `id`, `art`, `beleg` und je nach `art` weiteren Feldern. Polygone laufen im Uhrzeigersinn. `front` zählt die ersten Punkte, die einen Wall tragen, der Rest ist offene Kehle. Die Häuser einer Zeile (`zeilen`) stehen auf der Seite von `nachInnen(a, b)`, auf der Karte also rechts der Laufrichtung. Der `hinweis` in `umland.json` sagt „links“, das gilt nur bei y nach oben.
 - `hauptbauten[]`: Einträge in Liste und Infotafel. Sie verweisen über `objekte` auf Objekt-ids und über `quellen` auf das Quellenverzeichnis.
 - `fernflur.jpg`: Bodenfarben außerhalb von `meta.rahmen`, ±14 km um die Tischmitte (`FERN` in `app.js`). Innerhalb malt `flurkarte` die Farben aus `flur`. Grobe Baumkronen entstehen in `app.js`, wo das Bild Waldfarbe zeigt.
@@ -38,7 +39,9 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 
 **Rauch.** Ein `schlot` mit `rauch: true` bekommt eine stehende Rauchfahne. Sie liegt nicht in `netze`, ist also weder anklickbar noch eingefärbt.
 
-**Hologramme.** `baueHeute[art](t, o)` schreibt wie `baue` in den Topf, aber mit Farben aus `LICHT`. Die Netze liegen in `hologramme`, nicht in `netze`: ohne Schatten, Beleggrad und Höhenbild, aber anklickbar. Sie werden nach allen anderen Netzen gebaut und rufen kein `zufall()` auf. `schleier` dämpft die Landschaft dahinter, `aufbau` lässt sie beim Einschalten einmal aus dem Boden wachsen.
+**Belebte Szenerie.** `leben.js` rechnet Wege und Fahrpläne, `stelle(f, zeit)` liefert den Ort einer Figur allein aus der Zeit, ohne Zustand. Deshalb kann `check.mjs` jeden Zeitpunkt prüfen: niemand in Häusern oder im Wasser, Züge halten am Bahnhof. `leben.js` hat einen eigenen `wuerfel()` und ruft `zufall()` nie auf. `app.js` zeichnet je Figurenart ein instanziertes Netz aus `BAUSATZ`, Schatten rechnet `schattennetz`. `uhr` läuft nur, solange `belebt` gilt: Schalter an, Plan und Beleggrad aus.
+
+**Hologramme.** `baueHeute[art](t, o)` schreibt wie `baue` in den Topf, aber mit Farben aus `LICHT`. Die Netze liegen in `hologramme`, nicht in `netze`: ohne Schatten, Beleggrad und Höhenbild, aber anklickbar. Sie werden nach allen anderen Netzen gebaut und rufen kein `zufall()` auf. `schleier` dämpft die Landschaft dahinter, `aufbau` lässt sie beim Einschalten einmal aus dem Boden wachsen. Bewegtes (Autos, Züge, Schiffe, Rotoren) kommt aus `belebeHeute()` in `leben.js`, liegt in `lichter` und ist nicht anklickbar. `erhalten` legt eine goldene Hülle um die Netze der Bauten in `bauten`, `trasse` hat Punkte mit Höhe `[x, y, Höhe]`.
 
 **Schilder.** `schilder` enthält Hologramme, Ortsnamen und Nummern in der Reihenfolge ihres Vorrangs. Was ein früheres Schild überdecken würde, blendet die Zeichenschleife aus, nur das gewählte bleibt immer stehen.
 
@@ -46,7 +49,7 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 
 **Zufall.** `zufall()` hat einen festen Startwert, und die Reihenfolge der Aufrufe zählt. Ein eingefügtes Objekt oder ein zusätzlicher Aufruf kann alle danach erzeugten Häuser, Bäume und Äcker verändern. Gezeichnete Bilder und Verzierungen nehmen deshalb `malzufall()`.
 
-**Zeichnen nur bei Bedarf.** Nach jeder sichtbaren Änderung `schmutzig = true` setzen, bei geänderten Schattenwerfern auch `renderer.shadowMap.needsUpdate = true`. Ruht die Kamera, mittelt `verfeinere()` noch `STUFEN` leicht versetzte Bilder zum Standbild, danach steht die Grafik still. Dauerhafte Bewegung in der Szene würde beides aushebeln.
+**Zeichnen nur bei Bedarf.** Nach jeder sichtbaren Änderung `schmutzig = true` setzen, bei geänderten Schattenwerfern auch `renderer.shadowMap.needsUpdate = true`. Ruht die Kamera, mittelt `verfeinere()` noch `STUFEN` leicht versetzte Bilder zum Standbild und merkt sich dessen Tiefe. Alles Bewegte liegt auf der Ebene `BEWEGT` und fehlt im Standbild. Im Stand legt `zeigeStandbild()` Farbe und Tiefe zurück und zeichnet nur diese Ebene darüber, höchstens 30-mal je Sekunde. Neues Bewegtes gehört deshalb immer auf `BEWEGT` (`layers.set`, gilt nicht für Kinder), sonst bliebe es stehen oder zöge Schlieren.
 
 **Leistung.** Richtwert auf einer integrierten Grafik: unter 12 ms je Bild, unter 16 ms mit neuen Schatten, unter 2 s Ladezeit. Mit `EXT_disjoint_timer_query_webgl2` unter Dauerlast und bei sichtbarem Fenster messen, sonst verfälschen Takt und Drosselung das Ergebnis.
 

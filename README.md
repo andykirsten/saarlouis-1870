@@ -5,7 +5,8 @@ Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Frau
 - Festung mit Wällen, Gräben und Toren nach dem Plan von 1767, Umland nach den Messtischblättern von 1882
 - 45 Orte und Bauten mit Beschreibung, Datierung und Quellen
 - Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
-- Zehn Fixpunkte der Gegenwart als zuschaltbare Hologramme, vom Hauptbahnhof (1909) über Ford-Hochhaus, Hochöfen und neuen Saarlauf bis zum Saarpolygon auf der Bergehalde
+- Belebte Szenerie mit rund 1.300 Figuren: Spaziergänger, Marktstände, exerzierende Soldaten, Kutschen, Ochsengespanne, Schafherde, Fähren und Züge, die am Bahnhof halten (abschaltbar)
+- Zwanzig Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Westwall, Gustav-Heinemann-Brücke, Walzwerk und neuen Saarlauf bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, erhaltene Bauten von 1870 leuchten golden
 - Schwebende Ortsnamen und ein Kompass, der nach Norden dreht, zentriert und die Ansicht zurücksetzt
 - Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
 
@@ -24,9 +25,12 @@ Danach <http://localhost:8000> öffnen. Ziehen dreht, das Mausrad zoomt, die Pfe
 | Pfad | Inhalt |
 |---|---|
 | `index.html`, `app.js` | Oberfläche und Modell |
+| `leben.js` | Wege, Fahrpläne und Figuren der belebten Szenerie und der bewegten Hologramme |
+| `geometrie.js` | Ebene Geometrie, gemeinsam für Modell und Prüfung |
 | `data/stadt.json` | Festungsstadt: Grundrisse, Bauten, Quellen |
 | `data/umland.json` | Nachbarorte, Saar, Straßen, Bahn, Fluren |
 | `data/gegenwart.json` | Hologramme der Gegenwart mit Beschreibungen und Quellen |
+| `data/leben.json` | Belebte Szenerie: Fahrrouten, Markt, Posten, Herde |
 | `data/hoehen.json` | Höhenraster bis 14 km um die Stadt |
 | `data/fernflur.jpg` | Wald, Wiesen, Felder und Straßen außerhalb des Kartenrahmens |
 | `tools/check.mjs` | Prüft die Modelldaten: `node tools/check.mjs` |
@@ -41,6 +45,7 @@ Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
 - Die Höhen von Wall und Graben sind von der Schwesterfestung Neuf-Brisach übertragen, für Saarlouis also nicht belegt.
 - Im Umland sind Abweichungen von 10 bis 25 Metern möglich.
 - Außerhalb des Kartenrahmens sind Orte, Gewässer, Wald und Wiesen vereinfacht. Wo keine Karte von 1882 vorlag, gelten die heutigen Waldgrenzen.
+- Die belebte Szenerie ist erfunden. Belegt ist nur der Rahmen, etwa der Große Markt als Exerzierplatz.
 - Die Hologramme sind eine Auswahl. Lagen und Umrisse sind belegt, mehrere Höhen vermutet.
 - Das Schloss Beaumarais fehlt. Es stand 1870 am Platz des heutigen Ford-Hochhauses.
 - Das Fort Rauch zwischen Stadt und Lisdorf fehlt, weil die Karte von 1882 es nicht mehr zeigt.
@@ -61,4 +66,4 @@ Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
 
 Die Einzelnachweise zu den Bauten stehen in der Infotafel des Modells. Fotos des Städtischen Museums Saarlouis sind nur verlinkt.
 
-Der eigene Code (`index.html`, `app.js`, `tools/`) steht unter der [MIT-Lizenz](LICENSE). Sie gilt nicht für `data/` und `three/`, dort gelten die Lizenzen aus der Tabelle. Die JSON-Dateien in `data/` enthalten Angaben aus OpenStreetMap und den Messtischblättern, bei Weitergabe sind deren Bedingungen zu beachten.
+Der eigene Code (`index.html`, `app.js`, `leben.js`, `geometrie.js`, `tools/`) steht unter der [MIT-Lizenz](LICENSE). Sie gilt nicht für `data/` und `three/`, dort gelten die Lizenzen aus der Tabelle. Die JSON-Dateien in `data/` enthalten Angaben aus OpenStreetMap und den Messtischblättern, bei Weitergabe sind deren Bedingungen zu beachten.

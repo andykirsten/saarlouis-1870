@@ -1,6 +1,7 @@
 // Selbsttest der Modelldaten: node tools/check.mjs
 import { readFileSync } from 'node:fs';
-import { belebe, ort, stelle } from '../leben.js';
+import { belebe, belebeHeute, ort, stelle } from '../leben.js';
+import { schwerpunkt } from '../geometrie.js';
 
 const lies = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), 'utf8'));
 const stadt = lies('stadt'), umland = lies('umland'), gegenwart = lies('gegenwart'), relief = lies('hoehen');
@@ -34,7 +35,7 @@ for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.me
     ids.add(o.id);
     pruefe(BELEGE.includes(o.beleg), `${o.id}: Beleggrad fehlt`);
     const p = o.polygon ?? o.linie ?? (datei === gegenwart ? [...(o.linien ?? []), ...(o.hallen ?? []), o.haeuser ?? [], o.raeder ?? [], o.ecke ? [o.ecke] : []].flat() : []);
-    pruefe(p.length || o.linien?.length || o.zeilen?.length, `${o.id}: ohne Geometrie`);
+    pruefe(p.length || o.linien?.length || o.zeilen?.length || o.bauten?.length, `${o.id}: ohne Geometrie`);
     // Boden, Saar, Bahn, Straßen und Bäche laufen absichtlich über den Kartenrand hinaus
     if (!['boden', 'saar', 'bahn'].includes(o.art)) pruefe(p.every(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1), `${o.id}: Punkt außerhalb des Rahmens`);
     if (!o.polygon) continue;
@@ -153,6 +154,13 @@ const naht = [['Nord', x0, x1, (s, d) => [s, y0 + d]], ['West', y0, y1, (s, d) =
 for (const { id, jahr, ansicht } of gegenwart.hauptbauten) {
   const [bx0, by0, bx1, by1] = umland.meta.blick, [zx1, zy1] = ansicht?.[0] ?? [];
   pruefe(jahr && zx1 >= bx0 && zx1 <= bx1 && zy1 >= by0 && zy1 <= by1, `${id}: Jahr oder Blickziel fehlt oder liegt außerhalb`);
+}
+{ // Die goldenen Hüllen brauchen einen Bau von 1870. Züge halten am Hauptbahnhof, Straßenbahn und Schiffe verlassen nie ihren Weg
+  const o = (id) => gegenwart.objekte.find((q) => q.id === id), welt = ([x, y]) => [x * M, y * M], bahn = umland.objekte.find((q) => q.art === 'bahn').linie.map(welt);
+  for (const id of o('heute-erhalten').bauten) pruefe([...stadt.objekte, ...umland.objekte].some((q) => q.id === id), `heute-erhalten: ${id} fehlt`);
+  const { fahrten, zuege } = belebeHeute(gegenwart.objekte, bahn, { welt, hoehe: () => 0 }), hbf = schwerpunkt(o('heute-bahnhof').polygon.map(welt));
+  for (const z of zuege) pruefe(z.plan.s(-z.start) >= 0 && weite(ort(z.weg, z.halt - 23), hbf) < 60, 'Regionalbahn hält nicht am Hauptbahnhof');
+  for (const f of fahrten) for (let t = 0; t < 3000; t += 37) { const q = stelle(f, t); pruefe(!q || q.every(Number.isFinite), `${f.art}: ungültige Position`); if (f.art === 'strassenbahn') pruefe(q && Math.hypot(q[3], q[4]) > 0.9, 'Straßenbahn: ohne Richtung'); }
 }
 const halde = gegenwart.objekte.find((o) => o.art === 'halde'), polygon = gegenwart.objekte.find((o) => o.art === 'saarpolygon');
 pruefe(halde.hoehen.length % halde.spalten === 0, 'Halde: Raster unvollständig');

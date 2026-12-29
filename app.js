@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './three/OrbitControls.js';
 import { weite, zwischen, schwerpunkt, richtung, nachInnen, drin, versatz, fusspunkt, wuerfel } from './geometrie.js';
-import { belebe, stelle, ort } from './leben.js';
+import { belebe, stelle, ort, belebeHeute } from './leben.js';
 
 const $ = (id) => document.getElementById(id);
 const BELEGE = {
@@ -1371,11 +1371,12 @@ function bewege(t) {
   schattennetz.instanceMatrix.needsUpdate = masse.needsUpdate = true;
   for (const [f, teile] of faehrnetze) for (const n of teile) { const s = f.m(t) - f.l * 0.35; n.position.set(f.u[0] * s, 0, f.u[1] * s); }
   dampfe(t);
+  if (lichter.visible) bewegeHeute(t);
 }
 
 // ---------- Gegenwart: Fixpunkte von heute als Hologramme über dem Tal von 1870 ----------
 
-const LICHT = Object.fromEntries(Object.entries({ cyan: '#62e6ff', wasser: '#4aa8ff', hin: '#ff6a55', her: '#ffe7b0', wahl: '#ffc25c' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const LICHT = Object.fromEntries(Object.entries({ cyan: '#62e6ff', wasser: '#4aa8ff', hin: '#ff6a55', her: '#ffe7b0', gold: '#ffd23c', beton: '#c9a4ff', wahl: '#ffc25c' }).map(([k, v]) => [k, new THREE.Color(v)]));
 for (const [k, c] of Object.entries(LICHT)) OBERFLAECHE.set(c, k);
 // Endquerschnitte eines Balkens von a nach b, Punkte sind hier [x, y, z]
 function enden(a, b, breite, hoehe) {
@@ -1417,7 +1418,6 @@ const baueHeute = {
   bahnhof(t, o) {
     baueHeute.kristall(t, o);
     for (const b of o.bahnsteige) prisma(t, b.map(welt), 0, 1, LICHT.cyan, LICHT.cyan);
-    balken(t, ...o.zug.map((q) => hoch(welt(q), 3)), 2.9, 3.8, LICHT.her);
   },
   hochofen(t, { p, turm, erhitzer, kamin, band }) { // Lage nach dem Luftbild, alle Höhen vermutet
     const m = welt(turm), q = laengsZuerst(p), b = welt(band[0]), r = richtung(b, m), sack = [m[0] + r[0] * 24, m[1] + r[1] * 24], C = LICHT.cyan;
@@ -1447,12 +1447,42 @@ const baueHeute = {
       kasten(t, m, u, laenge, breite, g, g + hoehe, LICHT.cyan);
     }
   },
-  windraeder(t, { raeder }) { // Rotoren im Westwind wie der Rauch der Hütte
-    raeder.forEach(([x, y, nabe, rotor], i) => {
-      const m = welt([x, y]), n = hoch(m, gelaende(m) + nabe);
-      helm(t, m, [[2.6, gelaende(m)], [1.5, n[1]]], LICHT.cyan);
-      for (let k = 0; k < 3; k++) { const w = i + (k * Math.PI * 2) / 3, r = rotor / 2; balken(t, n, [n[0] + Math.cos(w) * r * SUEDEN[0], n[1] + Math.sin(w) * r, n[2] + Math.cos(w) * r * SUEDEN[1]], 1, 3.2); }
+  windraeder(t, { raeder }) { // nur die Masten, die Rotoren drehen sich in `lichter`
+    for (const [x, y, nabe] of raeder) { const m = welt([x, y]), g = gelaende(m); helm(t, m, [[2.6, g], [1.5, g + nabe]], LICHT.cyan); }
+  },
+  kirche(t, o) { // Helmringe wie bei helm(), Höhen in Metern über dem Talboden
+    baueHeute.kristall(t, o);
+    for (const { ort, breite, hoehe, grad, helm: ringe } of o.tuerme) {
+      const m = welt(ort), w = (grad * Math.PI) / 180;
+      kasten(t, m, [Math.cos(w), Math.sin(w)], breite, breite, 0, hoehe, LICHT.cyan);
+      helm(t, m, ringe, LICHT.cyan);
+    }
+  },
+  trasse(t, { linien, breite }) { // Punkte [x, y, Höhe], jede Richtung rechts ihrer Mittellinie
+    linien.forEach((l, i) => {
+      const p = l.map(welt), [a, b] = [0.2, 0.2 + breite * M].map((d) => versatz(p, d).map((q, k) => hoch(q, l[k][2] + 0.3)));
+      for (let k = 1; k < p.length; k++) viereck(t, a[k - 1], b[k - 1], b[k], a[k], i ? LICHT.her : LICHT.hin);
     });
+  },
+  balkenbruecke(t, { linien, breite, hoehe, pfeiler }) { // je Fahrtrichtung ein Überbau, `pfeiler` als Anteil der Länge
+    for (const l of linien) {
+      const [a, b] = l.map(welt), u = richtung(a, b);
+      balken(t, hoch(a, hoehe - 0.6), hoch(b, hoehe - 0.6), breite * M, 1.2);
+      for (const k of pfeiler) kasten(t, zwischen(a, b, k), u, 1.6, breite * M * 0.7, 0, hoehe - 1.2, LICHT.cyan);
+    }
+  },
+  gleisspur(t, { p, breite }) { for (const s of [-1, 1]) weg(t, versatz(p, (s * breite * M) / 4), 0.35, 0.6, LICHT.her); },
+  bunker(t, { haeuser }) { // ein Kasten je Bunker und ein Lichtstrahl, damit man ihn aus der Ferne findet
+    for (const q of haeuser) { const m = welt(q), g = gelaende(m); kasten(t, m, [1, 0], 12, 9, g, g + 3, LICHT.beton); helm(t, m, [[0.7, g + 3], [0.35, g + 60]], LICHT.beton); }
+  },
+  erhalten(t, { bauten }) { // goldene Hülle in der Form des Baus von 1870, etwas größer, damit sie nicht in seinen Wänden liegt
+    for (const id of bauten) {
+      const c = schwerpunkt(objekte[id].p), f = 1.012;
+      for (const n of netze.filter((n) => n.userData.o.id === id)) {
+        const a = n.geometry.attributes.position, e = (i) => [c[0] + (a.getX(i) - c[0]) * f, a.getY(i) * f + 0.05, c[1] + (a.getZ(i) - c[1]) * f];
+        for (let i = 0; i < a.count; i += 3) dreieck(t, e(i), e(i + 1), e(i + 2), LICHT.gold);
+      }
+    }
   },
 };
 // Durchscheinende Fläche mit hellem Rand. Eine Leuchtlinie alle `linien` Meter Höhe liest sich am Haus als Geschoss, an der Halde als Höhenlinie
@@ -1469,23 +1499,63 @@ const schein = (licht, linien = 3) => new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`,
 });
+function leuchtnetz(g, licht, linien, winkel = 20) {
+  g.computeVertexNormals();
+  const netz = new THREE.Mesh(g, schein(licht, linien)), kanten = new THREE.EdgesGeometry(g, winkel);
+  for (const [depthFunc, opacity] of [[THREE.LessEqualDepth, 0.85], [THREE.GreaterDepth, 0.2]]) // was die alte Stadt verdeckt, schimmert durch
+    netz.add(new THREE.LineSegments(kanten, new THREE.LineBasicMaterial({ color: licht, transparent: true, depthWrite: false, toneMapped: false, fog: false, depthFunc, opacity })));
+  netz.renderOrder = 4;
+  for (const l of netz.children) l.renderOrder = 5;
+  return netz;
+}
 const hologramme = [];
 for (const o of gegenwart.objekte) {
   const t = {};
   baueHeute[o.art](t, { ...o, p: (o.polygon ?? o.linie ?? []).map(welt) });
   for (const [k, { pos }] of Object.entries(t)) {
-    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
-    const netz = new THREE.Mesh(g, schein(LICHT[k], o.leuchtlinien)), kanten = new THREE.EdgesGeometry(g, o.art === 'halde' ? 180 : 20); // Halde: nur der Fuß, das Relief zeigen die Höhenlinien
-    for (const [depthFunc, opacity] of [[THREE.LessEqualDepth, 0.85], [THREE.GreaterDepth, 0.2]]) // was die alte Stadt verdeckt, schimmert durch
-      netz.add(new THREE.LineSegments(kanten, new THREE.LineBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, fog: false, depthFunc, opacity })));
-    netz.renderOrder = 4;
-    for (const l of netz.children) l.renderOrder = 5;
+    const netz = leuchtnetz(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)), LICHT[k], o.leuchtlinien, o.art === 'halde' ? 180 : 20); // Halde: nur der Fuß, das Relief zeigen die Höhenlinien
     netz.userData = { o, licht: LICHT[k] };
     szene.add(netz);
     hologramme.push(netz);
   }
 }
+// Bewegte Lichter: Autos, Züge, Schiffe und Rotoren. Sie liegen wie die Figuren auf der Ebene BEWEGT und sind nicht anklickbar
+const lichter = new THREE.Group(), { fahrten } = belebeHeute(gegenwart.objekte, objekte.bahn.p, { welt, hoehe: gelaende });
+const quader = (l, h, b, unten = 0) => new THREE.BoxGeometry(l, h, b).toNonIndexed().translate(0, unten + h / 2, 0);
+const FAHRZEUG = { triebwagen: [quader(22.4, 3.7, 2.9, 0.4), LICHT.her, 1.8], strassenbahn: [quader(10.5, 3.2, 2.2, 0.3), LICHT.her, 1.6], schiff: [quader(105, 4.4, 11), LICHT.wasser, 2.2] };
+const fahrzeuge = fahrten.filter((f) => f.art !== 'auto').map((f) => [f, leuchtnetz(...FAHRZEUG[f.art])]), autos = fahrten.filter((f) => f.art === 'auto');
+const fluegel = {}, N = Math.atan2(-SUEDEN[1], SUEDEN[0]); // im Westwind wie der Rauch der Hütte
+for (let k = 0; k < 3; k++) { const w = (k * Math.PI * 2) / 3; balken(fluegel, [0, 0, 0], [Math.cos(w), Math.sin(w), 0], 0.02, 0.07); }
+const rotoren = gegenwart.objekte.find((o) => o.art === 'windraeder').raeder.map(([x, y, nabe, rotor], i) => {
+  const netz = leuchtnetz(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(fluegel.cyan.pos, 3)), LICHT.cyan, 20), m = welt([x, y]);
+  netz.position.set(...hoch(m, gelaende(m) + nabe));
+  netz.scale.setScalar(rotor / 2);
+  netz.rotation.set(0, N, i, 'YXZ');
+  netz.userData.tempo = 75 / rotor; // große Rotoren drehen langsamer
+  return netz;
+});
+const autolichter = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(autos.length * 3), 3)), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { licht: { value: new THREE.Color('#fff6dc') } },
+  vertexShader: 'varying float vFern; void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); vFern = gl_Position.w; gl_PointSize = clamp(6000.0 / vFern, 3.0, 16.0); }',
+  fragmentShader: 'varying float vFern; uniform vec3 licht; void main() { gl_FragColor = vec4(licht, (1.0 - smoothstep(0.12, 0.5, length(gl_PointCoord - 0.5))) * (1.0 - 0.7 * smoothstep(3000.0, 12000.0, vFern)));\n#include <colorspace_fragment>\n}',
+}));
+autolichter.frustumCulled = false;
+autolichter.renderOrder = 5;
+lichter.add(autolichter, ...rotoren, ...fahrzeuge.map(([, n]) => n));
+lichter.traverse((n) => n.layers.set(BEWEGT));
+szene.add(lichter);
+function bewegeHeute(t) {
+  const { position } = autolichter.geometry.attributes;
+  autos.forEach((f, i) => { const [x, z, y] = stelle(f, t) ?? [0, 0, -1000]; position.setXYZ(i, x, y, z); });
+  position.needsUpdate = true;
+  for (const n of rotoren) n.rotation.z = n.userData.tempo * t + n.id;
+  for (const [f, n] of fahrzeuge) {
+    const o = stelle(f, t);
+    n.visible = !!o;
+    if (o) { n.position.set(o[0], o[2], o[1]); n.rotation.y = Math.atan2(-o[4], o[3]); }
+  }
+}
+bewegeHeute(0);
 // Dämpft die Landschaft von 1870, sonst gingen die Hologramme im Tageslicht unter
 const schleier = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   transparent: true, depthTest: false, depthWrite: false, uniforms: { anteil: { value: 0 } },
@@ -1574,7 +1644,7 @@ function faerbe() {
     n.material.uniforms.licht.value = gewaehlt?.objekte.includes(n.userData.o.id) ? LICHT.wahl : n.userData.licht;
     for (const l of n.children) l.material.color = n.material.uniforms.licht.value;
   }
-  schleier.visible = $('mit-heute').checked;
+  schleier.visible = lichter.visible = $('mit-heute').checked;
   // Figuren sind keine belegten Objekte, deshalb fehlen sie über dem Plan und bei den Beleggraden
   belebt = $('mit-leben').checked && !beleg && !plan;
   for (const n of [...scharen.map((s) => s.netz), schattennetz, dampf]) n.visible = belebt;
@@ -1771,7 +1841,7 @@ renderer.setAnimationLoop((jetzt) => {
   }
   if (aufbau) {
     const s = ruhig.matches ? 1 : THREE.MathUtils.clamp((jetzt - aufbau) / 1500, 0.001, 1), w = 1 - (1 - s) ** 3;
-    for (const n of hologramme) n.scale.y = w;
+    for (const n of [...hologramme, lichter]) n.scale.y = w;
     schleier.material.uniforms.anteil.value = 0.45 * w;
     if (s === 1) aufbau = 0;
     schmutzig = true;

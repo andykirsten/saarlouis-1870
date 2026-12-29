@@ -127,8 +127,13 @@ export function belebe(daten, objekte, { welt, hoehe, haustiefe }) {
   };
   // Häuserzeilen als Vierecke je Teilstück. Ein Rundgang, der durch ein Haus liefe, entfällt
   const haeuser = alle.filter((o) => o.art === 'dorf').flatMap((o) => [...o.zeilen.flatMap((z) => { const l = z.map(welt), h = versatz(l, haustiefe); return l.slice(1).map((b, i) => [l[i], b, h[i + 1], h[i]]); }), ...o.neben.map((p) => p.map(welt))])
-    .concat(alle.filter((o) => ['bau', 'dorfkirche'].includes(o.art)).map((o) => o.p)).map((p) => ({ p, m: schwerpunkt(p), r: Math.max(...p.map((q) => weite(q, schwerpunkt(p)))) }));
-  const frei = (weg) => ![-0.5, 0.5].flatMap((d) => versatz(weg.p, d)).flatMap((q, i, l) => (i ? [q, zwischen(q, l[i - 1], 0.33), zwischen(q, l[i - 1], 0.67)] : [q])).some((q) => haeuser.some(({ p, m, r }) => Math.abs(q[0] - m[0]) < r && Math.abs(q[1] - m[1]) < r && drin(q, p)));
+    .concat(alle.filter((o) => ['bau', 'dorfkirche'].includes(o.art)).map((o) => o.p));
+  const raster = {}, FELD = 40; // Häuser je Feld, sonst kostet die Prüfung aller Wege beim Laden eine halbe Sekunde
+  for (const p of haeuser) {
+    const [x0, x1, z0, z1] = [0, 1].flatMap((j) => { const w = p.map((q) => q[j]); return [Math.floor(Math.min(...w) / FELD), Math.floor(Math.max(...w) / FELD)]; });
+    for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) (raster[`${x},${z}`] ??= []).push(p);
+  }
+  const frei = (weg) => ![-0.5, 0.5].flatMap((d) => versatz(weg.p, d)).flatMap((q, i, l) => (i ? [q, zwischen(q, l[i - 1], 0.33), zwischen(q, l[i - 1], 0.67)] : [q])).some((q) => raster[q.map((w) => Math.floor(w / FELD))]?.some((p) => drin(q, p)));
   const steht = (art, q, [x, z]) => { const l = Math.hypot(x, z); neu(art, { fest: [...q, hoehe(q), x / l, z / l, 0] }); };
 
   // Stadt: rund um die Häuserblöcke und auf der Promenade zwischen den Baumreihen des Marktes
@@ -213,4 +218,50 @@ export function belebe(daten, objekte, { welt, hoehe, haustiefe }) {
     return { id: o.id, u: richtung(...o.p), l, m: (t) => { const w = plan.s(t); return 8.5 + (w < weg ? w : 2 * weg - w); } };
   });
   return { figuren, zuege, faehren };
+}
+
+// ---------- Gegenwart: was sich in den Hologrammen bewegt. Fahrzeuge wie Figuren, siehe stelle() ----------
+
+export function belebeHeute(objekte, bahn, { welt, hoehe }) {
+  const zufall = wuerfel(2026), fahrten = [], o = (id) => objekte.find((q) => q.id === id), neu = (art, mehr) => fahrten.push({ art, start: 0, ab: 0, quer: 0, achse: 1, offen: true, ...mehr });
+  // Höhe je Punkt der Linie, dazwischen gerade
+  const steigend = (linie) => {
+    const p = linie.map(welt);
+    return strecke(p, (q) => {
+      let nah = Infinity, y = 0;
+      for (let i = 1; i < p.length; i++) { const t = fusspunkt(q, p[i - 1], p[i]), d = weite(q, zwischen(p[i - 1], p[i], t)); if (d < nah) { nah = d; y = linie[i - 1][2] + (linie[i][2] - linie[i - 1][2]) * t; } }
+      return y + hoehe(q);
+    });
+  };
+  const autos = (weg, tempo, abstand, quer) => {
+    for (let i = 0, n = Math.round(weg.l / abstand); i < n; i++) {
+      const plan = fahrplan(weg.l, tempo * (0.85 + zufall() * 0.3));
+      neu('auto', { weg, plan, start: ((i + zufall() * 0.8) / n) * plan.dauer, quer });
+    }
+  };
+  for (const l of o('heute-autobahn').linien) autos(strecke(l.map(welt), (q) => hoehe(q) + 4), 31, 190, 0);
+  for (const l of o('heute-strasse').linien) autos(steigend(l.map(([x, y, h]) => [x, y, h + 1])), 12, 75, 2.7);
+
+  // Regionalbahn auf der alten Strecke, hält am Hauptbahnhof
+  const hbf = schwerpunkt(o('heute-bahnhof').polygon.map(welt)), zuege = [];
+  for (const hin of [true, false]) {
+    const weg = strecke(versatz(hin ? bahn : [...bahn].reverse(), 1.9), (q) => hoehe(q) + 1), halt = naechste(weg, hbf) + 23, plan = fahrplan(weg.l + 60, 30, 0.8, [{ s: halt, dauer: 45 }]);
+    let an = 0; while (plan.s(an) < halt - 0.01) an += 1;
+    for (const k of [0, 1]) {
+      const zug = { weg, plan, start: an - (hin ? 12 : 70) + (k * plan.dauer) / 2, halt };
+      for (const wagen of [0, 1]) neu('triebwagen', { ...zug, ab: 1 + wagen * 23, achse: 20 });
+      zuege.push(zug);
+    }
+  }
+  // Straßenbahn: pendelt, ohne zu wenden, und wartet an beiden Enden
+  const gleis = strecke(o('heute-tram').linie.map(welt), (q) => hoehe(q) + 0.5), l = gleis.l - 10, takt = fahrplan(2 * l, 6, 0.6, [{ s: l / 2, dauer: 20 }, { s: 1.5 * l, dauer: 20 }]);
+  const pendel = { dauer: takt.dauer, s: (t) => { const w = (takt.s(t) + l / 2) % (2 * l); return 9 + (w < l ? w : 2 * l - w); } };
+  for (const k of [0.1, 0.6]) neu('strassenbahn', { weg: gleis, plan: pendel, start: k * takt.dauer, achse: 8 });
+  // Güterschiffe auf dem neuen Saarlauf, rechts der Mitte
+  const saar = o('heute-saar').linie.map(welt);
+  for (const linie of [saar, [...saar].reverse()]) {
+    const weg = strecke(linie, (q) => hoehe(q) + 1.2), plan = fahrplan(weg.l + 110, 3), mitte = naechste(weg, schwerpunkt(o('heute-bruecke').linien[0].map(welt)));
+    for (const k of [0, 1, 2]) neu('schiff', { weg, plan, start: (mitte - (linie === saar ? 250 : 900)) / 3 + (k * plan.dauer) / 3, achse: 90, quer: 11 });
+  }
+  return { fahrten, zuege };
 }
