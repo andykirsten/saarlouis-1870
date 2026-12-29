@@ -222,7 +222,7 @@ export function belebe(daten, objekte, { welt, hoehe, haustiefe }) {
 
 // ---------- Gegenwart: was sich in den Hologrammen bewegt. Fahrzeuge wie Figuren, siehe stelle() ----------
 
-export function belebeHeute(objekte, bahn, { welt, hoehe }) {
+export function belebeHeute(objekte, { welt, hoehe }) {
   const zufall = wuerfel(2026), fahrten = [], o = (id) => objekte.find((q) => q.id === id), neu = (art, mehr) => fahrten.push({ art, start: 0, ab: 0, quer: 0, achse: 1, offen: true, ...mehr });
   // Höhe je Punkt der Linie, dazwischen gerade
   const steigend = (linie) => {
@@ -242,7 +242,8 @@ export function belebeHeute(objekte, bahn, { welt, hoehe }) {
   for (const l of o('heute-autobahn').linien) autos(strecke(l.map(welt), (q) => hoehe(q) + 4), 31, 190, 0);
   for (const l of o('heute-strasse').linien) autos(steigend(l.map(([x, y, h]) => [x, y, h + 1])), 12, 75, 2.7);
 
-  // Regionalbahn auf der alten Strecke, hält am Hauptbahnhof
+  // Regionalbahn auf den heutigen Gleisen, hält am Hauptbahnhof
+  const bahn = o('heute-gleis').linie.map(welt);
   const hbf = schwerpunkt(o('heute-bahnhof').polygon.map(welt)), zuege = [];
   for (const hin of [true, false]) {
     const weg = strecke(versatz(hin ? bahn : [...bahn].reverse(), 1.9), (q) => hoehe(q) + 1), halt = naechste(weg, hbf) + 23, plan = fahrplan(weg.l + 60, 30, 0.8, [{ s: halt, dauer: 45 }]);

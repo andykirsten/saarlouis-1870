@@ -1376,7 +1376,7 @@ function bewege(t) {
 
 // ---------- Gegenwart: Fixpunkte von heute als Hologramme über dem Tal von 1870 ----------
 
-const LICHT = Object.fromEntries(Object.entries({ cyan: '#62e6ff', wasser: '#4aa8ff', hin: '#ff6a55', her: '#ffe7b0', gold: '#ffd23c', beton: '#c9a4ff', wahl: '#ffc25c' }).map(([k, v]) => [k, new THREE.Color(v)]));
+const LICHT = Object.fromEntries(Object.entries({ cyan: '#62e6ff', wasser: '#4aa8ff', hin: '#ff6a55', her: '#ffe7b0', gold: '#ffd23c', beton: '#c9a4ff', gruen: '#7dff9a', wahl: '#ffc25c' }).map(([k, v]) => [k, new THREE.Color(v)]));
 for (const [k, c] of Object.entries(LICHT)) OBERFLAECHE.set(c, k);
 // Endquerschnitte eines Balkens von a nach b, Punkte sind hier [x, y, z]
 function enden(a, b, breite, hoehe) {
@@ -1472,6 +1472,34 @@ const baueHeute = {
     }
   },
   gleisspur(t, { p, breite }) { for (const s of [-1, 1]) weg(t, versatz(p, (s * breite * M) / 4), 0.35, 0.6, LICHT.her); },
+  // Deutsches Strebengerüst nach Fotos: `p` = Schacht und Maschinenhaus, dorthin laufen Streben und Seile
+  foerderturm(t, { p: [m, haus], hoehe }) {
+    const r = richtung(m, haus), s = [-r[1], r[0]], C = LICHT.cyan, buehne = hoehe * 0.72, auf = (vor, quer, y) => [m[0] + r[0] * vor + s[0] * quer, y, m[1] + r[1] * vor + s[1] * quer];
+    heben(t, gelaende(m), () => {
+      fachwerk(t, auf(0, 0, 0), auf(0, 0, buehne), 8, 8, 5); // Führungsgerüst
+      kasten(t, m, r, 13, 11, buehne, buehne + 0.8, C);
+      fachwerk(t, auf(0, 0, buehne + 0.8), auf(0, 0, hoehe), 9, 9, 1); // offener Kranaufbau
+      for (const k of [-1, 1]) {
+        balken(t, auf(4.5 * k, -5.5, hoehe), auf(4.5 * k, 5.5, hoehe), 0.6, 0.6);
+        balken(t, auf(-5.5, 4.5 * k, hoehe), auf(5.5, 4.5 * k, hoehe), 0.6, 0.6);
+        fachwerk(t, auf(23, 8 * k, 0), auf(3, 3.5 * k, buehne), 2.2, 2.2, 10); // Streben
+        const rad = (w) => auf(3 * Math.cos(w), 2 * k, buehne + 4 + 3 * Math.sin(w)); // Seilscheibe, 6 m
+        for (let i = 0; i < 16; i++) balken(t, rad((i * Math.PI) / 8), rad(((i + 1) * Math.PI) / 8), 0.3, 0.3);
+        for (let i = 0; i < 4; i++) balken(t, rad((i * Math.PI) / 4), rad((i * Math.PI) / 4 + Math.PI), 0.15, 0.15);
+        balken(t, rad(Math.PI / 3), auf(weite(m, haus) - 8, 2 * k, 10), 0.12, 0.12); // Seil
+      }
+    });
+  },
+  giebelhalle(t, { p, traufe, first }) {
+    const q = laengsZuerst(p), C = LICHT.cyan;
+    heben(t, gelaende(schwerpunkt(p)), () => { prisma(t, q, 0, traufe, C, C); dach(t, q, traufe, first, false, C, C, true); });
+  },
+  park(t, { p, wasser, wege, baeume }) { // Baumhöhen vermutet, nach der Reihenfolge gestreut
+    deckel(t, p, 3, LICHT.gruen);
+    for (const w of wasser) deckel(t, w.map(welt), 3.3, LICHT.wasser);
+    for (const w of wege) weg(t, w.map(welt), 2.2, 3.3, LICHT.her);
+    baeume.forEach((b, i) => { const h = 11 + ((i * 7) % 10); helm(t, welt(b), [[0.3, 3], [0.3, 3 + h * 0.2], [h * 0.27, 3 + h * 0.55], [0, 3 + h]], LICHT.gruen); });
+  },
   bunker(t, { haeuser }) { // ein Kasten je Bunker und ein Lichtstrahl, damit man ihn aus der Ferne findet
     for (const q of haeuser) { const m = welt(q), g = gelaende(m); kasten(t, m, [1, 0], 12, 9, g, g + 3, LICHT.beton); helm(t, m, [[0.7, g + 3], [0.35, g + 60]], LICHT.beton); }
   },
@@ -1520,7 +1548,7 @@ for (const o of gegenwart.objekte) {
   }
 }
 // Bewegte Lichter: Autos, Züge, Schiffe und Rotoren. Sie liegen wie die Figuren auf der Ebene BEWEGT und sind nicht anklickbar
-const lichter = new THREE.Group(), { fahrten } = belebeHeute(gegenwart.objekte, objekte.bahn.p, { welt, hoehe: gelaende });
+const lichter = new THREE.Group(), { fahrten } = belebeHeute(gegenwart.objekte, { welt, hoehe: gelaende });
 const quader = (l, h, b, unten = 0) => new THREE.BoxGeometry(l, h, b).toNonIndexed().translate(0, unten + h / 2, 0);
 const FAHRZEUG = { triebwagen: [quader(22.4, 3.7, 2.9, 0.4), LICHT.her, 1.8], strassenbahn: [quader(10.5, 3.2, 2.2, 0.3), LICHT.her, 1.6], schiff: [quader(105, 4.4, 11), LICHT.wasser, 2.2] };
 const fahrzeuge = fahrten.filter((f) => f.art !== 'auto').map((f) => [f, leuchtnetz(...FAHRZEUG[f.art])]), autos = fahrten.filter((f) => f.art === 'auto');

@@ -156,11 +156,17 @@ for (const { id, jahr, ansicht } of gegenwart.hauptbauten) {
   pruefe(jahr && zx1 >= bx0 && zx1 <= bx1 && zy1 >= by0 && zy1 <= by1, `${id}: Jahr oder Blickziel fehlt oder liegt außerhalb`);
 }
 { // Die goldenen Hüllen brauchen einen Bau von 1870. Züge halten am Hauptbahnhof, Straßenbahn und Schiffe verlassen nie ihren Weg
-  const o = (id) => gegenwart.objekte.find((q) => q.id === id), welt = ([x, y]) => [x * M, y * M], bahn = umland.objekte.find((q) => q.art === 'bahn').linie.map(welt);
+  const o = (id) => gegenwart.objekte.find((q) => q.id === id), welt = ([x, y]) => [x * M, y * M];
   for (const id of o('heute-erhalten').bauten) pruefe([...stadt.objekte, ...umland.objekte].some((q) => q.id === id), `heute-erhalten: ${id} fehlt`);
-  const { fahrten, zuege } = belebeHeute(gegenwart.objekte, bahn, { welt, hoehe: () => 0 }), hbf = schwerpunkt(o('heute-bahnhof').polygon.map(welt));
+  const { fahrten, zuege } = belebeHeute(gegenwart.objekte, { welt, hoehe: () => 0 }), hbf = schwerpunkt(o('heute-bahnhof').polygon.map(welt));
   for (const z of zuege) pruefe(z.plan.s(-z.start) >= 0 && weite(ort(z.weg, z.halt - 23), hbf) < 60, 'Regionalbahn hält nicht am Hauptbahnhof');
   for (const f of fahrten) for (let t = 0; t < 3000; t += 37) { const q = stelle(f, t); pruefe(!q || q.every(Number.isFinite), `${f.art}: ungültige Position`); if (f.art === 'strassenbahn') pruefe(q && Math.hypot(q[3], q[4]) > 0.9, 'Straßenbahn: ohne Richtung'); }
+}
+{ // Die Brücken führen wirklich über Gleis und Fluss, Bäume und Teiche liegen im Stadtgarten
+  const o = (id) => gegenwart.objekte.find((q) => q.id === id), park = o('heute-stadtgarten');
+  for (const [bruecke, unten] of [['heute-fraulautern-bruecke', 'heute-gleis'], ['heute-peter-neis', 'heute-saar'], ['heute-bruecke', 'heute-saar']])
+    pruefe(o(bruecke).linien.every(([a, b]) => o(unten).linie.some((c, i, l) => i && kreuzen(a, b, l[i - 1], c))), `${bruecke}: führt nicht über ${unten}`);
+  pruefe([...park.baeume, ...park.wasser.flat()].every((q) => drin(q, park.polygon)), 'heute-stadtgarten: Baum oder Teich außerhalb');
 }
 const halde = gegenwart.objekte.find((o) => o.art === 'halde'), polygon = gegenwart.objekte.find((o) => o.art === 'saarpolygon');
 pruefe(halde.hoehen.length % halde.spalten === 0, 'Halde: Raster unvollständig');
