@@ -23,7 +23,7 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 
 **Ladeschirm.** `geschafft()` zählt jede geladene Datei, `abschnitt(text)` jeden Bauabschnitt und lässt den Browser zwischendurch zeichnen. Kommt eine Datei oder ein Abschnitt dazu, `LADESCHRITTE` anpassen. Fehler beim Start gehen an `ladefehler()` in `index.html`, die erste Meldung bleibt stehen. Der Grundriss im SVG ist aus `stadt.json` abgeleitet (Pixel durch 10).
 
-**Leiste.** `#leiste` in `index.html` trägt die Ansichten als Knöpfe und die Ebenen als Checkboxen (`mit-leben`, `mit-plan`, `mit-beleg`, `mit-heute`), die unsichtbar über ihrem Symbol liegen. Ihre Höhe steht in `--leiste`, Schilder darunter blendet die Zeichenschleife aus (`leistenhoehe`). Die Farblegende `#belege` klappt unter ihrem Knopf auf.
+**Leiste.** `#leiste` in `index.html` trägt die Ansichten als Knöpfe und die Ebenen als Checkboxen (`mit-leben`, `mit-plan`, `mit-beleg`, `mit-heute`), die unsichtbar über ihrem Symbol liegen. Ihre Höhe steht in `--leiste`, Schilder darunter blendet die Zeichenschleife aus (`leistenhoehe`). Die Farblegende `#belege` klappt unter ihrem Knopf auf. Volles Rot trägt nur die Auswahl, eingeschaltete Ebenen haben eine rote Kante. Das Farbquadrat in der Tafel (`#beleg`) kommt wie die Ebene aus `BELEGE`.
 
 **Koordinaten.** Alle Daten außer `hoehen.json` stehen in Pixeln des Originalscans von 1767 (x rechts, y unten), auch das Umland, dort auch negativ. `welt()` rechnet mit `meta.m_pro_px` in Meter `[x, z]` um. Höhe 0 ist der ebene Talboden, die Grabensohle liegt bei `SOHLE`. Im Umland hebt `gelaende(p)` auf die Hügel aus `hoehen.json` (Raster 100 m, ±14 km um die Tischmitte, 0 = 182 m NN, Talboden bis 190,5 m eben).
 

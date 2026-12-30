@@ -9,6 +9,7 @@
 :root {
   --papier: #efe6d2; --papier-dunkel: #e2d6bb; --tinte: #2a251f; --tinte-leise: #655a49;
   --rot: #9c3327; --raum: #1f2a2b; --leiste: 3.75rem;
+  --linie: #2a251f33; --schatten: 0 8px 24px #0000002e;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -17,46 +18,51 @@ body {
   background: var(--raum); color: var(--tinte);
   font: 1rem/1.45 "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
 }
-a { color: var(--rot); }
+a { color: var(--tinte); text-decoration-color: var(--rot); text-underline-offset: 2px; }
+a:hover { color: var(--rot); }
 button { font: inherit; color: inherit; cursor: pointer; }
-:focus-visible { outline: 3px solid var(--rot); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--rot); outline-offset: 2px; }
 
-#legende { height: 100vh; overflow-y: auto; scrollbar-color: var(--tinte-leise) var(--papier); padding: 1.25rem 1rem 1.5rem; background: var(--papier); }
-#legende .rahmen { border: 4px double var(--tinte); padding: 1.1rem .75rem 1rem; }
-h1 { margin: 0 .25rem .35rem; font-size: 1.6rem; line-height: 1.15; font-weight: 400; }
-#legende p { margin: 0 .25rem 1rem; color: var(--tinte-leise); font-size: .9rem; }
+/* Schriftgrade: 1.5 Titel, 1.125 Ort, 1 Text, .875 Beiwerk, .8125 Leiste. Abstände in Schritten von 4 px */
+#legende { height: 100vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tinte-leise) var(--papier); scroll-padding-top: 3.5rem; padding: 0 1rem 1.5rem; background: var(--papier); }
+#legende header { margin-top: 1rem; padding: 1rem; border: 4px double var(--tinte); }
+h1 { margin: 0 0 .5rem; font-size: 1.5rem; line-height: 1.2; font-weight: 400; text-wrap: balance; }
+#legende header p { margin: 0; text-wrap: pretty; color: var(--tinte-leise); font-size: .875rem; }
 #bauten ol, #heute { list-style: none; margin: 0; padding: 0; }
-#legende h2 { margin: 1rem .25rem .2rem; font-size: 1.1rem; font-weight: 400; border-bottom: 1px solid var(--tinte); }
+#legende h2 { position: sticky; top: -1px; z-index: 1; margin: 1rem 0 .25rem; padding: .5rem .5rem .25rem; font-size: 1.125rem; line-height: 1.5rem; font-weight: 400; background: var(--papier); border-bottom: 1px solid var(--tinte); }
 #bauten button, #heute button {
-  display: grid; grid-template-columns: 1.9rem 1fr; width: 100%; padding: .3rem .25rem;
-  border: 0; background: none; text-align: left; line-height: 1.3;
+  display: grid; grid-template-columns: 1.25rem 1fr; gap: .75rem; width: 100%; padding: .375rem .5rem;
+  border: 0; border-radius: .25rem; background: none; text-align: left; line-height: 1.25rem;
 }
-#heute button { grid-template-columns: 3rem 1fr; }
+#heute button { grid-template-columns: 2.5rem 1fr; gap: .5rem; }
+#bauten span:first-child, #heute span:first-child { color: var(--tinte-leise); font-variant-numeric: tabular-nums; }
+#bauten span:first-child { text-align: right; }
 #bauten button:hover, #heute button:hover { background: var(--papier-dunkel); }
-#bauten button[aria-current=true], #heute button[aria-current=true] { background: var(--rot); color: #fff; }
-#bauten span, #heute span { font-variant-numeric: tabular-nums; }
-/* Leiste über der Karte: gruppiert wie eine Symbolleiste von macOS, in den Farben der Seite */
-#leiste { position: absolute; inset: 0 0 auto; z-index: 2; height: var(--leiste); display: flex; align-items: center; gap: .75rem; padding: 0 1rem; border-bottom: 1px solid #2a251f59; background: #efe6d2d1; -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); }
-#leiste [role=group] { display: flex; gap: .15rem; }
-#leiste [role=group] + [role=group] { padding-left: .75rem; border-left: 1px solid #2a251f59; }
+#legende [aria-current=true], #legende [aria-current=true] span { background: var(--rot); color: #fff; }
+/* Leiste über der Karte: gruppiert wie eine Symbolleiste von macOS, in den Farben der Seite. Rot bleibt der Auswahl vorbehalten, eingeschaltete Ebenen tragen nur eine rote Kante */
+#leiste { position: absolute; inset: 0 0 auto; z-index: 2; height: var(--leiste); display: flex; align-items: center; gap: .75rem; padding: 0 1rem; border-bottom: 1px solid var(--linie); background: var(--papier); }
+#leiste [role=group] { display: flex; gap: .25rem; }
+#leiste [role=group] + [role=group] { padding-left: .75rem; border-left: 1px solid var(--linie); }
 #leiste [role=group] > div { position: relative; }
-#leiste button, #leiste label { position: relative; display: grid; justify-items: center; align-content: center; min-width: 4.9rem; height: 3.1rem; padding: 0 .5rem; border: 0; border-radius: .5rem; background: none; font-size: .8rem; line-height: 1.2; white-space: nowrap; cursor: pointer; }
-#leiste button:hover, #leiste label:hover { background: #2a251f1c; }
-#leiste button:active { background: #2a251f38; }
-#leiste label:has(:checked) { background: var(--rot); color: #fff; }
-#leiste label:has(:focus-visible) { outline: 3px solid var(--rot); outline-offset: 2px; }
+#leiste button, #leiste label { position: relative; display: grid; justify-items: center; align-content: center; min-width: 5rem; height: 3rem; padding: 0 .5rem; border: 0; border-radius: .25rem; background: none; font-size: .8125rem; line-height: 1rem; white-space: nowrap; cursor: pointer; }
+#leiste button:hover, #leiste label:hover { background: #2a251f0f; }
+#leiste button:active { background: var(--papier-dunkel); }
+#leiste label:has(:checked) { background: var(--papier-dunkel); box-shadow: inset 0 -2px var(--rot); }
+#leiste label:has(:focus-visible) { outline: 2px solid var(--rot); outline-offset: 2px; }
 #leiste input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-#leiste svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
-#belege, #plan-fehler { position: absolute; top: calc(100% + .9rem); margin: 0; padding: .7rem .9rem; border: 1px solid var(--tinte); border-radius: .5rem; background: var(--papier); font-size: .9rem; }
+#leiste svg, #zu svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+#belege, #plan-fehler { position: absolute; top: calc(100% + .875rem); margin: 0; padding: .75rem 1rem; border: 1px solid var(--linie); border-radius: .5rem; background: var(--papier); box-shadow: var(--schatten); font-size: .875rem; }
 #belege { right: 0; width: 18rem; list-style: none; }
-#belege li:has(i) { padding-left: 1.4rem; text-indent: -1.4rem; }
+#belege li + li { margin-top: .25rem; }
+#belege li:last-child { margin-top: .75rem; color: var(--tinte-leise); }
+#belege li:has(i), #beleg { display: grid; grid-template-columns: .75rem 1fr; gap: .5rem; }
+#belege i, #beleg i { height: .75rem; margin-top: .25rem; } /* Belegmarke: dieselbe Farbe wie auf der Karte */
 #plan-fehler { left: 1rem; top: calc(100% + .5rem); }
 h2:has(+ #heute[hidden]) { display: none; }
-#belege i { display: inline-block; width: .9rem; height: .9rem; margin-right: .5rem; vertical-align: -.1rem; }
-details { margin: 1rem .25rem 0; font-size: .9rem; }
+details { margin: 1.5rem .5rem 0; font-size: .875rem; }
 summary { cursor: pointer; }
-details li { margin: .3rem 0; }
-details ul { padding-left: 1.1rem; }
+details li { margin: .25rem 0; }
+details ul { padding-left: 1rem; }
 
 main { position: relative; height: 100vh; overflow: hidden; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
@@ -95,23 +101,25 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
 #kompass { position: absolute; right: 1rem; bottom: 1rem; display: grid; justify-items: center; gap: .5rem; }
 #rose { width: 6.5rem; height: 6.5rem; padding: 0; border: 0; border-radius: 50%; background: none; }
 #rose svg { display: block; overflow: visible; }
-#kompass div { display: flex; }
-#kompass div button { padding: .3rem .6rem; border: 1px solid var(--tinte); background: var(--papier); font-size: .9rem; }
-#kompass div button + button { border-left: 0; }
-#kompass div button:hover { background: var(--papier-dunkel); }
+#zentrieren { height: 2rem; padding: 0 .75rem; border: 1px solid var(--linie); border-radius: .25rem; background: var(--papier); font-size: .875rem; }
+#zentrieren:hover, #zu:hover { background: var(--papier-dunkel); }
 #tafel {
   position: absolute; right: 1rem; top: calc(var(--leiste) + 1rem); width: min(23rem, calc(100% - 2rem)); max-height: calc(100% - 12rem - var(--leiste));
-  overflow-y: auto; padding: 1.1rem 1.25rem 1.2rem; background: var(--papier); border: 4px double var(--tinte);
+  overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tinte-leise) var(--papier); padding: 1.25rem; background: var(--papier); border: 1px solid var(--linie); border-radius: .5rem; box-shadow: var(--schatten);
 }
-#tafel h2 { margin: 0 4.5rem .15rem 0; font-size: 1.35rem; font-weight: 400; line-height: 1.2; }
-#tafel p { margin: 0 0 .7rem; }
-#datierung { color: var(--tinte-leise); }
-#zu { position: absolute; top: .9rem; right: 1rem; padding: .15rem .5rem; border: 1px solid var(--tinte); background: none; font-size: .9rem; }
-#zu:hover { background: var(--papier-dunkel); }
-#tafel figure { margin: 0 0 .7rem; }
+#tafel h2 { margin: 0 2.5rem .25rem 0; font-size: 1.5rem; font-weight: 400; line-height: 1.2; text-wrap: balance; }
+#tafel h3 { margin: 0 0 .25rem; font-size: .875rem; font-weight: 400; color: var(--tinte-leise); }
+#tafel p { margin: 0 0 1rem; text-wrap: pretty; }
+#datierung { color: var(--tinte-leise); font-size: .875rem; }
+#datierung::first-letter { text-transform: uppercase; }
+#zu { position: absolute; top: 1rem; right: 1rem; display: grid; place-content: center; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: .25rem; background: none; }
+#tafel figure { margin: 0 0 1rem; }
 #tafel img { display: block; width: 100%; height: auto; }
-#tafel figcaption, #quellen { font-size: .9rem; color: var(--tinte-leise); }
-#quellen { margin: 0; padding-left: 1.1rem; }
+#tafel figcaption { margin-top: .5rem; color: var(--tinte-leise); }
+#tafel figcaption, #beleg, #quellen { font-size: .875rem; }
+#text { padding-bottom: 1rem; border-bottom: 1px solid var(--linie); }
+#quellen { margin: 0; padding: 0; list-style: none; }
+#quellen li + li { margin-top: .25rem; }
 [hidden] { display: none !important; }
 
 /* Neben der Tafel wäre für die Farblegende unter ihrem Knopf kein Platz mehr */
@@ -119,14 +127,14 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
 @media (max-width: 48rem) {
   body { grid-template-columns: 1fr; grid-template-rows: 62vh auto; }
   main { grid-row: 1; height: 62vh; }
-  #legende { height: auto; }
+  #legende { height: auto; overflow: visible; } /* hier scrollt die Seite, daran haften die Ortsnamen */
   #tafel { top: auto; bottom: .5rem; right: .5rem; max-height: 45%; } /* unten, sonst verdeckt sie das gewählte Objekt */
-  #leiste { gap: .3rem; padding: 0 .3rem; }
-  #belege { left: .5rem; width: 14rem; padding: .5rem .7rem; font-size: .78rem; }
-  #leiste [role=group] { gap: 0; flex: 2; }
-  #leiste [role=group] + [role=group] { flex: 4; padding-left: .3rem; }
-  #leiste [role=group] > * { flex: 1; }
-  #leiste button, #leiste label { min-width: 0; padding: 0 .1rem; font-size: .68rem; }
+  #leiste { gap: .25rem; padding: 0 .25rem; }
+  #belege { left: .5rem; width: 14rem; font-size: .8125rem; }
+  #leiste [role=group] { gap: 0; flex: auto; }
+  #leiste [role=group] + [role=group] { padding-left: .25rem; }
+  #leiste [role=group] > * { flex: auto; }
+  #leiste button, #leiste label { min-width: 0; padding: 0; font-size: .6875rem; }
   #kompass { right: .5rem; bottom: .5rem; }
   #rose { width: 4.5rem; height: 4.5rem; }
 }
@@ -183,13 +191,16 @@ function ladefehler(text) {
 addEventListener('error', () => ladefehler('Das Modell ließ sich nicht laden. Bitte die Seite neu laden.'), true);
 </script>
 <nav id="legende" inert aria-label="Bauten und Ansicht">
-  <div class="rahmen">
-    <h1>Saarlouis und Nachbarorte um 1870</h1>
+  <header>
+    <h1>Saarlouis und Nachbarorte um&nbsp;1870</h1>
     <p>Festungsstadt nach dem Plan von 1767, einer Festungskarte um 1872, historischen Fotos und den Maßen der Schwesterfestung Neuf-Brisach. Die Nachbarorte von Wallerfangen bis Neuforweiler und der Horizont nach den Karten von 1882.</p>
+  </header>
+  <div>
     <h2>Gegenwart</h2>
     <ol id="heute" aria-label="Fixpunkte der Gegenwart" hidden></ol>
-    <div id="bauten"></div>
-    <details>
+  </div>
+  <div id="bauten"></div>
+  <details>
       <summary>Quellen und Grenzen des Modells</summary>
       <ul>
         <li>Grundrisse: <a href="https://commons.wikimedia.org/wiki/File:Plan_de_Sarrelouis_-_btv1b53100452z.jpg" target="_blank" rel="noopener">Plan de Sarrelouis, 1767</a> (BnF, gemeinfrei).</li>
@@ -219,8 +230,7 @@ addEventListener('error', () => ladefehler('Das Modell ließ sich nicht laden. B
         <li>Oberflächen: <a href="https://polyhaven.com/textures" target="_blank" rel="noopener">Poly Haven</a> (CC0). Fassaden, Quader, Wasser und Himmel sind berechnet.</li>
         <li>Fotos des Städtischen Museums sind verlinkt, nicht eingebunden.</li>
       </ul>
-    </details>
-  </div>
+  </details>
 </nav>
 <main inert>
   <canvas id="bild" tabindex="0" aria-label="3D-Modell der Festungsstadt. Ziehen dreht, Mausrad zoomt, Pfeiltasten verschieben. Alle Bauten stehen auch in der Liste."></canvas>
@@ -255,18 +265,20 @@ addEventListener('error', () => ladefehler('Das Modell ließ sich nicht laden. B
       </g>
       <g font-family="Palatino Linotype, Palatino, Georgia, serif" font-size="12" text-anchor="middle" fill="#2a251f"><text y="-37.5" fill="#9c3327" font-weight="700">N</text><text x="42" y="4">O</text><text y="46">S</text><text x="-42" y="4">W</text></g>
     </svg></button>
-    <div><button id="zentrieren" type="button" title="Stadt oder gewählten Bau in die Bildmitte holen">Zentrieren</button><button id="zuruecksetzen" type="button" title="Zurück zur Startansicht">Zurücksetzen</button></div>
+    <button id="zentrieren" type="button" title="Stadt oder gewählten Bau in die Bildmitte holen">Zentrieren</button>
   </div>
   <section id="tafel" aria-live="polite" aria-labelledby="name" hidden>
     <h2 id="name"></h2>
-    <button id="zu" type="button">Schließen</button>
+    <button id="zu" type="button" title="Schließen" aria-label="Schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
     <p id="datierung"></p>
     <figure id="foto" hidden>
       <img src="data/grosser-markt-1900.jpg" width="552" height="364" alt="Großer Markt mit der Kirche St. Ludwig um 1900" loading="lazy">
       <figcaption>Ansichtskarte um 1900, also nach der Zeit des Modells. Wikimedia Commons, gemeinfrei.</figcaption>
     </figure>
     <p id="text"></p>
-    <p id="beleg"></p>
+    <h3>Beleggrad</h3>
+    <p id="beleg"><i></i><span></span></p>
+    <h3>Quellen</h3>
     <ul id="quellen"></ul>
   </section>
 </main>

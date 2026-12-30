@@ -1819,9 +1819,11 @@ function waehle(h, hinfliegen) {
   faerbe();
   if (!h) return;
   $('name').textContent = h.name;
-  $('datierung').textContent = h.datierung + (h.nr ? `. Im Plan von 1767: Nr. ${h.nr}` : '');
+  $('datierung').textContent = h.datierung + (h.nr ? ` · Nr.\u00a0${h.nr} im Plan von 1767` : '');
   $('text').textContent = h.text;
-  $('beleg').textContent = `Beleggrad: ${BELEGE[h.beleg][0]}`;
+  $('beleg').firstChild.style.background = BELEGE[h.beleg][1];
+  $('beleg').lastChild.textContent = BELEGE[h.beleg][0];
+  $('tafel').scrollTop = 0; // sonst beginnt die nächste Tafel mitten im Text
   $('foto').hidden = !h.foto;
   $('quellen').replaceChildren(...h.quellen.map((q) => {
     const li = document.createElement('li'), { titel, url } = quellen[q];
@@ -1840,7 +1842,7 @@ function schliesse() {
 }
 $('zu').addEventListener('click', schliesse);
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && gewaehlt) schliesse(); });
-for (const [id, z] of [['uebersicht', START], ['zuruecksetzen', START], ['alle-orte', ALLES]]) $(id).addEventListener('click', () => { waehle(null); fliege(z.blick.clone(), z.ort.clone()); });
+for (const [id, z] of [['uebersicht', START], ['alle-orte', ALLES]]) $(id).addEventListener('click', () => { waehle(null); fliege(z.blick.clone(), z.ort.clone()); });
 for (const id of ['mit-beleg', 'mit-leben']) $(id).addEventListener('change', faerbe);
 $('mit-heute').addEventListener('change', () => {
   const an = $('mit-heute').checked;
