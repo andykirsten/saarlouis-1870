@@ -22,6 +22,7 @@ const BELEGE = {
   belegt: ['Belegt durch Foto, Grundriss oder erhaltenen Bau', '#3f7a55'],
   plan: ['Aus dem Plan von 1767', '#5b8fbd'],
   karte: ['Aus der Karte von 1882', '#7a68ab'],
+  atlas: ['Aus den Festungsplänen um 1872 und 1887', '#3c434c'],
   analogie: ['Analogie zu Neuf-Brisach', '#dba843'],
   vermutet: ['Vermutet', '#b8402f'],
 };
@@ -90,7 +91,7 @@ function profil(t, linie, stufen, zu) {
   if (zu || stufen.length < 3) return;
   const stirn = THREE.ShapeUtils.triangulateShape(stufen.map(([d, y]) => new THREE.Vector2(d, y)), []);
   for (const e of [0, linie.length - 1])
-    for (const f of stirn) dreieck(t, ...f.map((k) => auf(ringe[k][e], stufen[k][1])), F.mauer);
+    for (const f of stirn) dreieck(t, ...f.map((k) => auf(ringe[k][e], stufen[k][1])), stufen[1][2]);
 }
 
 // Kasten um Mittelpunkt m, u = Richtung der Länge
@@ -256,8 +257,7 @@ const STIL = { // Wand, Dach, Fassadenbild
   sonst: [F.sandstein, F.schiefer, 'kaserne'], preussisch: [F.quader, F.schiefer, 'kaserne'], bahnhof: [F.quader, F.schiefer, 'kaserne'], abtei: [PUTZ[0], F.schiefer, 'fassade'],
   dorf: [PUTZ[1], ZIEGEL[1], 'fassade'], fabrik: [F.backstein, ZIEGEL[2]], huette: [PUTZ[0], ZIEGEL[2]], gerberei: [PUTZ[3], ZIEGEL[0]],
 };
-const umriss = ({ p, breite }) => [...versatz(p, (-breite * M) / 2), ...versatz(p, (breite * M) / 2).reverse()];
-const VORGRAEBEN = Object.values(objekte).filter((o) => o.art === 'vorgraben').map(umriss);
+const VORGRAEBEN = Object.values(objekte).filter((o) => o.art === 'vorgraben').map((o) => o.p);
 const BODEN = { 'land-stadt': F.pflaster, 'land-hornwerk': F.sand, 'land-werth': F.sand };
 const baue = {
   land(t, { id, p, hoehe = 0 }) {
@@ -266,10 +266,10 @@ const baue = {
   },
   wasser(t, { p }) { deckel(t, p, SOHLE + 0.2, F.wasser); },
   rinne(t, o) { band(t, o, SOHLE + 0.15, F.wasser); },
-  // Aus dem Land ausgeschnitten, mit Erdböschungen. Tiefe und Wasserstand sind vermutet
-  vorgraben(t, { p, breite }) {
-    const b = (breite * M) / 2;
-    profil(t, p, [[-b, 0], [3 - b, -1.8, F.gras], [b - 3, -1.8, F.wasser], [b, 0, F.gras]]);
+  // Aus dem Land ausgeschnitten, mit Erdböschungen. Lünetten stehen darin auf eigenem Sockel. Tiefe und Wasserstand sind vermutet
+  vorgraben(t, { p, trocken }) {
+    profil(t, p, [[0, 0], [3, -1.8, F.gras]], true);
+    deckel(t, p, trocken ? -1.7 : -1.2, trocken ? F.graben : F.wasser);
   },
   weg(t, o) {
     band(t, o, 0.25, F.weg);
@@ -294,12 +294,21 @@ const baue = {
     profil(t, p.slice(0, front), [[0, 1.2], [0.4, 2, F.mauer], [2.5, 3.4, F.gras], [4.5, 3.4, F.gras], [5.5, 1.2, F.gras]]);
   },
   tenaille(t, { p }) { prisma(t, p, SOHLE, -0.4, F.mauer, F.gras); },
-  glacis(t, { p }) { profil(t, p, [[0, 0], [0, 1.5, F.mauer], [-45, 0, F.wiese]]); },
+  glacis(t, { p, tiefe = 45 }) { profil(t, p, [[0, 0], [0, 1.5, F.mauer], [-tiefe, 0, F.wiese]]); },
+  // Brustwehr auf der Feindseite, rechts der Laufrichtung. Höhe vermutet
+  erdwall(t, { linien }) { for (const l of linien) profil(t, l.map(welt), [[-7, 0], [-4.5, 1.4, F.gras], [-0.5, 1.4, F.gras], [1, 2.8, F.gras], [2.5, 2.6, F.gras], [6.5, 0, F.gras]]); },
+  // Grenzpfähle. Die Linie dazwischen gab es in der Landschaft nicht, faerbe() zeigt sie nur bei gewähltem Rayon
+  rayon(t, { linien }) {
+    for (const l of linien.map((l) => l.map(welt))) {
+      for (const q of l) heben(t, gelaende(q), () => kasten(t, q, [1, 0], 0.35, 0.35, 0, 2, F.holz));
+      weg(t, l, 12, 0.9, ZIEGEL[0]);
+    }
+  },
   block: haeuser,
   bau(t, o) {
     const q = laengsZuerst(o.p), breite = weite(q[1], q[2]), first = o.first ?? breite * 0.42;
     const [farbe, deckung, bild] = STIL[o.stil] ?? STIL.sonst;
-    heben(t, gelaende(q[0]), () => {
+    heben(t, gelaende(q[0]) + (o.sockel ?? 0), () => { // sockel: Höhe des Vorwerks, auf dem der Bau steht
       prisma(t, q, o.unterkante ?? 0, o.hoehe, farbe, deckung, bild && o.geschosse, bild);
       dach(t, q, o.hoehe, first, o.dach === 'walm', deckung, farbe);
       if (bild && !o.unterkante) q.forEach((a, i) => stufen(t, a, q[(i + 1) % 4]));
@@ -320,7 +329,10 @@ const baue = {
   kirche, tor, bruecke,
 
   // ---------- Umland nach der Karte von 1882 ----------
-  boden(t, { p, loecher = [] }) { deckel(t, p, -0.05, F.flur, loecher.map((l) => l.map(welt))); },
+  boden(t, { p, loecher = [] }) {
+    const l = loecher.map((r) => r.map(welt));
+    deckel(t, p, -0.05, F.flur, [...l, ...VORGRAEBEN.filter((g) => drin(g[0], p) && !l.some((r) => drin(g[0], r)))]);
+  },
   saar(t, { p, loecher = [], ufer }) {
     deckel(t, p, SOHLE + 0.2, F.wasser, loecher.map((l) => l.map(welt)));
     for (const l of ufer) profil(t, l.map(welt), [[0, SOHLE + 0.1], [-1.8, SOHLE + 1.25, F.schlick], [-7.4, -0.05, F.gras], [-9.5, 0.08, F.gras]]);
@@ -1699,13 +1711,13 @@ for (const [text, farbe] of Object.values(BELEGE)) {
 }
 $('belege').appendChild(document.createElement('li')).textContent = 'Die Farbe gilt für Lage und Grundriss, bei Wohnblöcken und Dörfern für die Häuserzeilen. Höhen sind meist aus Neuf-Brisach übertragen oder aus Fotos geschätzt.';
 
-const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'bahn', 'friedhof']; // Saar, Bäche und Straßen verdeckt die Karte selbst, außerhalb bleiben sie sichtbar
+const OHNE_PLAN = ['glacis', 'weg', 'vorgraben', 'platz', 'rinne', 'wasser', 'tenaille', 'land', 'bahn', 'friedhof', 'erdwall']; // Saar, Bäche und Straßen verdeckt die Karte selbst, außerhalb bleiben sie sichtbar
 let planflaechen;
 function faerbe() {
   const beleg = $('mit-beleg').checked, plan = $('mit-plan').checked && !!planflaechen;
   for (const n of netze) {
     const { o, stoff: art } = n.userData;
-    n.visible = !(plan && OHNE_PLAN.includes(o.art));
+    n.visible = !(plan && OHNE_PLAN.includes(o.art)) && !(o.art === 'rayon' && art === 'ziegel' && !gewaehlt?.objekte.includes(o.id));
     n.material = gewaehlt?.objekte.includes(o.id) ? GEWAEHLT[art]
       : !beleg ? STOFF[art]
       : ['wasser', 'rinne', 'saar', 'bach', 'teich'].includes(o.art) ? (art === 'wasser' ? NEUTRAL_NASS : NEUTRAL)
@@ -1737,8 +1749,9 @@ function waehle(h, hinfliegen) {
   $('beleg').textContent = `Beleggrad: ${BELEGE[h.beleg][0]}`;
   $('foto').hidden = !h.foto;
   $('quellen').replaceChildren(...h.quellen.map((q) => {
-    const li = document.createElement('li'), a = li.appendChild(document.createElement('a'));
-    Object.assign(a, { href: quellen[q].url, textContent: quellen[q].titel, target: '_blank', rel: 'noopener' });
+    const li = document.createElement('li'), { titel, url } = quellen[q];
+    if (url) Object.assign(li.appendChild(document.createElement('a')), { href: url, textContent: titel, target: '_blank', rel: 'noopener' });
+    else li.textContent = titel; // gedruckte Karten ohne Fundstelle im Netz
     return li;
   }));
   if (!hinfliegen) return;

@@ -32,6 +32,7 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 - `objekte[]`: Geometrie mit `id`, `art`, `beleg` und je nach `art` weiteren Feldern. Polygone laufen im Uhrzeigersinn. `front` zählt die ersten Punkte, die einen Wall tragen, der Rest ist offene Kehle. Die Häuser einer Zeile (`zeilen`) stehen auf der Seite von `nachInnen(a, b)`, auf der Karte also rechts der Laufrichtung. Der `hinweis` in `umland.json` sagt „links“, das gilt nur bei y nach oben.
 - `hauptbauten[]`: Einträge in Liste und Infotafel. Sie verweisen über `objekte` auf Objekt-ids und über `quellen` auf das Quellenverzeichnis.
 - `fernflur.jpg`: Bodenfarben außerhalb von `meta.rahmen`, ±14 km um die Tischmitte (`FERN` in `app.js`). Innerhalb malt `flurkarte` die Farben aus `flur`. Grobe Baumkronen entstehen in `app.js`, wo das Bild Waldfarbe zeigt.
+- `vorgraben` ist ein Polygon, das `land` oder `boden` als Loch ausschneiden. Er muss ganz in genau einer dieser Flächen liegen. Lünetten stehen als `vorwerk` darin, Bauten darauf tragen `sockel: 1.2`. `trocken` lässt das Wasser weg, `tiefe` am `glacis` ist die Breite der Böschung in Metern. `erdwall` trägt die Brustwehr rechts der Laufrichtung. Bei `rayon` sind die Punkte die Pfähle, die Linie dazwischen zeigt `faerbe()` nur bei gewähltem Rayon.
 - Vier Arten tragen Besonderheiten: `bach` lässt das letzte Linienstück die Böschung hinablaufen, wenn es in der Saar endet, `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt Dillingen (ohne die Hütte, die aus eigenen `bau`, `schlot` und `teich` besteht) und die übrigen Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
 - `umland.json` hat Zeilen mit bis zu 237.000 Zeichen: per Skript auswerten, nicht ganz einlesen.
 
@@ -57,7 +58,8 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 
 ## Regeln für Inhalte
 
-- Jedes Objekt und jeder Hauptbau trägt einen ehrlichen `beleg`: `belegt`, `plan`, `karte`, `analogie` (Neuf-Brisach) oder `vermutet`. Belege aus Saarlouis gehen vor Werten aus Neuf-Brisach, von dort kommen nur Höhen und Haustypen.
+- Jedes Objekt und jeder Hauptbau trägt einen ehrlichen `beleg`: `belegt`, `plan` (1767), `karte` (1882), `atlas` (Festungskarte um 1872 und Rayonplan 1887), `analogie` (Neuf-Brisach) oder `vermutet`. Belege aus Saarlouis gehen vor Werten aus Neuf-Brisach, von dort kommen nur Höhen und Haustypen.
 - Nur öffentliche Quellen. Fotos des Städtischen Museums verlinken, nie einbinden.
+- `quellen/` enthält geschützte Vorlagen und steht in `.gitignore`: nur auswerten, nie einbinden, einchecken oder ausliefern. Eine Quelle ohne `url` erscheint in der Tafel als reiner Text.
 - Neue Quellen und bekannte Lücken auch in `index.html` unter „Quellen und Grenzen des Modells“ nachtragen.
 - three.js (r188) liegt absichtlich lokal in `three/`, nicht auf ein CDN umstellen.

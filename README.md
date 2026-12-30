@@ -2,8 +2,9 @@
 
 Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Fraulautern, Lisdorf, Ensdorf, Wallerfangen, Beaumarais, Picard und Neuforweiler, wie sie zwischen 1870 und 1887 ausgesehen haben könnten. Privates Hobbyprojekt, gebaut mit [three.js](https://threejs.org/) aus historischen Karten und öffentlichen Quellen.
 
-- Festung mit Wällen, Gräben und Toren nach dem Plan von 1767, Umland nach den Messtischblättern von 1882
-- 45 Orte und Bauten mit Beschreibung, Datierung und Quellen
+- Festung mit Wällen, Gräben und Toren nach dem Plan von 1767, Außenwerke, Fort Rauch und Rodener Schanze nach einer Festungskarte um 1872, Umland nach den Messtischblättern von 1882
+- Festungsrayon mit seinen Grenzpfählen nach einem Plan von 1887
+- 61 Orte und Bauten mit Beschreibung, Datierung und Quellen
 - Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
 - Belebte Szenerie mit rund 1.300 Figuren: Spaziergänger, Marktstände, exerzierende Soldaten, Kutschen, Ochsengespanne, Schafherde, Fähren und Züge, die am Bahnhof halten (abschaltbar)
 - 30 Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Förderturm Duhamel, Stadtgarten, Westwall, vier Brücken, Autobahndreieck, B 405, L 139, Holzmühle, IKEA, Walzwerk und neuen Saarlauf bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, erhaltene Bauten von 1870 leuchten golden
@@ -49,7 +50,7 @@ Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
 - Die belebte Szenerie ist erfunden. Belegt ist nur der Rahmen, etwa der Große Markt als Exerzierplatz.
 - Die Hologramme sind eine Auswahl. Lagen und Umrisse sind belegt, mehrere Höhen vermutet.
 - Das Schloss Beaumarais fehlt. Es stand 1870 am Platz des heutigen Ford-Hochhauses.
-- Das Fort Rauch zwischen Stadt und Lisdorf fehlt, weil die Karte von 1882 es nicht mehr zeigt.
+- Von Reduits, Blockhäusern, Fort Rauch und Rodener Schanze sind nur die Grundrisse belegt, Höhen und Aussehen sind vermutet.
 
 ## Quellen und Lizenzen
 
@@ -59,6 +60,8 @@ Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
 | `data/karte-1882.jpg` | Messtischblätter [6606 Saarlouis](https://www.deutschefotothek.de/documents/obj/71057033) und [6706 Ludweiler](https://www.deutschefotothek.de/documents/obj/71057066), SLUB / Deutsche Fotothek, zusammengesetzt, gedreht und eingepasst | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de) |
 | `data/fernflur.jpg` | aus denselben Messtischblättern und [6605 Gr. Hemmersdorf](https://www.oldmapsonline.org/map/slub/10000522), SLUB / Deutsche Fotothek, berechnet und ergänzt; Waldgrenzen außerhalb der Blätter von OpenStreetMap | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.de), ODbL |
 | `data/grosser-markt-1900.jpg` | [Großer Markt um 1900](https://commons.wikimedia.org/wiki/File:Saarlouis_Gro%C3%9Fer_Markt_1900.jpg), Wikimedia Commons | gemeinfrei |
+| Außenwerke um 1872 | Geschichtlicher Atlas für das Land an der Saar, Blatt Saarlouis (R. Kretschmer, Institut für Landeskunde im Saarland, 1985) | geschützt, nur ausgewertet, nicht enthalten |
+| Festungsrayon, Höfe, Holzmühle | Rayon-Übersichtsplan der Festung Saarlouis, Dezember 1887, Stadtarchiv Saarlouis | nur ausgewertet, nicht enthalten |
 | Lage, Maßstab, erhaltene Bauten und Umrisse der Hologramme | © [OpenStreetMap-Mitwirkende](https://www.openstreetmap.org/copyright) | ODbL |
 | Höhen der Hügel und der Bergehalde | [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), vergröbert | siehe Link |
 | Höhen in Neuf-Brisach | [IGN](https://geoservices.ign.fr/) | siehe Link |

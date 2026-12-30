@@ -8,7 +8,7 @@ const stadt = lies('stadt'), umland = lies('umland'), gegenwart = lies('gegenwar
 const { meta } = stadt, M = meta.m_pro_px;
 const fehler = [];
 const pruefe = (ok, text) => { if (!ok) fehler.push(text); };
-const BELEGE = ['belegt', 'plan', 'karte', 'analogie', 'vermutet'];
+const BELEGE = ['belegt', 'plan', 'karte', 'atlas', 'analogie', 'vermutet'];
 
 const flaeche = (p) => p.reduce((s, [x, y], i) => {
   const [u, v] = p[(i + 1) % p.length];
@@ -82,9 +82,32 @@ const grabenMittel = bastion.reduce((a, b) => a + b) / bastion.length;
 pruefe(Math.abs(grabenMittel - 36) < 7, `Hauptgraben vor den Bastionen ${grabenMittel.toFixed(1)} m statt rund 36 m`);
 
 // Vorgraben: app.js schneidet ihn aus der Landfläche, dazu muss er mit ganzer Breite in genau einer liegen
-for (const o of stadt.objekte.filter((o) => o.art === 'vorgraben')) {
-  const um = stadt.objekte.filter((l) => l.art === 'land' && o.linie.every((q) => drin(q, l.polygon) && l.polygon.every((a, i, r) => abstand(q, a, r[(i + 1) % r.length]) > o.breite / 2)));
-  pruefe(um.length === 1, `${o.id}: liegt nicht ganz in einer Landfläche`);
+const schneiden = (p, r) => p.some((a, i) => r.some((c, k) => kreuzen(a, p[(i + 1) % p.length], c, r[(k + 1) % r.length])));
+const imLand = (p, { polygon, loecher = [] }) => drin(p[0], polygon) && !loecher.some((l) => drin(p[0], l)) && ![polygon, ...loecher].some((r) => schneiden(p, r));
+for (const [datei, art] of [[stadt, 'land'], [umland, 'boden']]) {
+  const graeben = datei.objekte.filter((o) => o.art === 'vorgraben');
+  for (const o of graeben) {
+    pruefe(datei.objekte.filter((l) => l.art === art && imLand(o.polygon, l)).length === 1, `${o.id}: liegt nicht ganz in einer Landfläche`);
+    for (const g of graeben) if (g !== o) pruefe(!schneiden(o.polygon, g.polygon) && !drin(o.polygon[0], g.polygon), `${o.id}: überschneidet ${g.id}`);
+  }
+}
+// Reduits stehen ganz auf einem Vorwerk, Blockhäuser und Magazine nie im Graben
+for (const { objekte } of [stadt, umland]) {
+  const werke = objekte.filter((o) => o.art === 'vorwerk'), graeben = objekte.filter((o) => o.art === 'vorgraben');
+  for (const o of objekte.filter((o) => o.art === 'bau')) {
+    const auf = werke.some((w) => o.polygon.every((q) => drin(q, w.polygon)) && !schneiden(o.polygon, w.polygon));
+    pruefe(!!o.sockel === auf, `${o.id}: Sockel und Vorwerk passen nicht zusammen`);
+    if (!auf) pruefe(!graeben.some((g) => schneiden(o.polygon, g.polygon) || drin(o.polygon[0], g.polygon)), `${o.id}: steht im Vorgraben`);
+  }
+}
+// Rayonpfähle: Das Reichsrayongesetz von 1871 legt den I. Rayon auf 600 m fest, den II. auf weitere 375 m
+{
+  const krone = stadt.objekte.filter((o) => o.id.startsWith('glacis-aussen')).flatMap((o) => o.linie.slice(1).map((b, i) => [o.linie[i], b]));
+  umland.objekte.find((o) => o.id === 'rayon').linien.forEach((l, i) => {
+    const m = l.reduce((s, q) => s + Math.min(...krone.map(([a, b]) => abstand(q, a, b))) * M, 0) / l.length;
+    pruefe(Math.abs(m - [600, 975][i]) < 40, `Rayon ${i + 1}: Pfähle im Mittel ${m.toFixed(0)} m vor der Glaciskrone`);
+    console.log(`Rayon ${i + 1}: ${l.length} Pfähle, im Mittel ${m.toFixed(0)} m vor der Glaciskrone`);
+  });
 }
 
 // Karte von 1882 gegen erhaltene Bauten, vor dem Entzerren gemessen
@@ -129,9 +152,9 @@ for (const a of huette) for (const b of huette) if (a !== b && a.art !== 'teich'
 // Friedhof: die Kapelle steht darauf, sonst kein Haus und keine Straße. Der Steinrausch war 1882 unbebaut
 const ecken = (o) => (o.art === 'dorf' ? [...o.zeilen.map((linie) => vieleck({ linie, tiefe: umland.meta.haustiefe })), ...o.neben] : ['bau', 'dorfkirche'].includes(o.art) ? [o.polygon] : []);
 pruefe(nach('apollonia').polygon.every((q) => drin(q, nach('friedhof').polygon)), 'apollonia: steht nicht auf dem Friedhof');
-for (const flaeche of ['friedhof', 'steinrausch'].map(nach)) for (const o of umland.objekte) {
+for (const flaeche of ['friedhof', 'friedhof-saarlouis', 'steinrausch'].map(nach)) for (const o of umland.objekte) {
   if (o.id !== 'apollonia') pruefe(!ecken(o).some((p) => p.some((q) => drin(q, flaeche.polygon)) || flaeche.polygon.some((q) => drin(q, p))), `${o.id}: Haus auf ${flaeche.id}`);
-  if (o.art === 'strasse' && flaeche.id === 'friedhof') for (const l of o.linien) pruefe(!l.slice(1).some((b, i) => drin(b, flaeche.polygon) || flaeche.polygon.some((c, k, r) => kreuzen(l[i], b, c, r[(k + 1) % r.length]))), 'Straße über dem Friedhof');
+  if (o.art === 'strasse' && flaeche.art === 'friedhof') for (const l of o.linien) pruefe(!l.slice(1).some((b, i) => drin(b, flaeche.polygon) || flaeche.polygon.some((c, k, r) => kreuzen(l[i], b, c, r[(k + 1) % r.length]))), `Straße über ${flaeche.id}`);
 }
 
 // Höhenzüge: höchster Rasterpunkt im Umkreis von 500 m gegen den Gipfel im feinen Raster derselben Quelle. Null im Raster sind 182 m NN
