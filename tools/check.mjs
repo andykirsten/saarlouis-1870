@@ -1,6 +1,6 @@
 // Selbsttest der Modelldaten: node tools/check.mjs
 import { readFileSync } from 'node:fs';
-import { belebe, belebeHeute, ort, stelle } from '../leben.js';
+import { belebe, belebeHeute, ort, stelle, sturz } from '../leben.js';
 import { schwerpunkt } from '../geometrie.js';
 
 const lies = (name) => JSON.parse(readFileSync(new URL(`../data/${name}.json`, import.meta.url), 'utf8'));
@@ -34,7 +34,7 @@ for (const [datei, [x0, y0, x1, y1]] of [[stadt, meta.tisch], [umland, umland.me
     pruefe(!ids.has(o.id), `${o.id}: doppelte id`);
     ids.add(o.id);
     pruefe(BELEGE.includes(o.beleg), `${o.id}: Beleggrad fehlt`);
-    const p = o.polygon ?? o.linie ?? (datei === gegenwart ? [...(o.linien ?? []), ...(o.hallen ?? []), o.haeuser ?? [], o.raeder ?? [], o.ecke ? [o.ecke] : []].flat() : []);
+    const p = o.polygon ?? o.linie ?? (datei === gegenwart ? [...(o.linien ?? []), ...(o.hallen ?? []), ...(o.felder ?? []), ...(o.wege ?? []), o.ort ? [o.ort] : [], o.haeuser ?? [], o.raeder ?? [], o.ecke ? [o.ecke] : []].flat() : []);
     pruefe(p.length || o.linien?.length || o.zeilen?.length || o.bauten?.length, `${o.id}: ohne Geometrie`);
     // Boden, Saar, Bahn, Straßen und Bäche laufen absichtlich über den Kartenrand hinaus
     if (!['boden', 'saar', 'bahn'].includes(o.art)) pruefe(p.every(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1), `${o.id}: Punkt außerhalb des Rahmens`);
@@ -173,10 +173,10 @@ const naht = [['Nord', x0, x1, (s, d) => [s, y0 + d]], ['West', y0, y1, (s, d) =
   pruefe(falsch * 2 * M < 8, `Naht ${name}: Ufer weichen zusammen ${(falsch * 2 * M).toFixed(1)} m voneinander ab`);
   return `${name} ${(nass * 2 * M).toFixed(0)} m Wasser, ${(falsch * 2 * M).toFixed(1)} m versetzt`;
 });
-// Gegenwart: Blickziele im erreichbaren Bereich, vollständiges Haldenraster und das Saarpolygon obenauf
+// Gegenwart: Blickziele auf dem Gelände, vollständiges Haldenraster und das Saarpolygon obenauf
 for (const { id, jahr, ansicht } of gegenwart.hauptbauten) {
-  const [bx0, by0, bx1, by1] = umland.meta.blick, [zx1, zy1] = ansicht?.[0] ?? [];
-  pruefe(jahr && zx1 >= bx0 && zx1 <= bx1 && zy1 >= by0 && zy1 <= by1, `${id}: Jahr oder Blickziel fehlt oder liegt außerhalb`);
+  const [zx1, zy1] = ansicht?.[0] ?? []; // `GRENZE` in app.js wächst mit den Blickzielen
+  pruefe(jahr && Math.abs(zx1 - mx) < rand && Math.abs(zy1 - my) < rand, `${id}: Jahr oder Blickziel fehlt oder liegt außerhalb`);
 }
 { // Die goldenen Hüllen brauchen einen Bau von 1870. Züge halten am Hauptbahnhof, Straßenbahn und Schiffe verlassen nie ihren Weg
   const o = (id) => gegenwart.objekte.find((q) => q.id === id), welt = ([x, y]) => [x * M, y * M];
@@ -199,6 +199,35 @@ for (const { id, jahr, ansicht } of gegenwart.hauptbauten) {
   for (const l of o('heute-lisdorf-strasse').linien) pruefe([l[0], l.at(-1)].some((q) => an('heute-b405', q) < 5), 'heute-lisdorf-strasse: endet nicht an der B 405');
   for (const l of o('heute-dreieck').linien) pruefe([l[0], l.at(-1)].every((q) => an('heute-autobahn', q) < 6 && q[2] === 3), 'heute-dreieck: Rampe endet nicht auf der Autobahn');
   pruefe([...park.baeume, ...park.wasser.flat()].every((q) => drin(q, park.polygon)), 'heute-stadtgarten: Baum oder Teich außerhalb');
+}
+{ // Flugzeuge: genug Abstand voneinander, über Hügeln, Windrädern und Sendemasten, auf der Bahn am Boden
+  const auf = ([x, y]) => [(x - mx) * M, (y - my) * M], hoehe = (q) => { const [i, j] = q.map((w) => Math.min(relief.n - 1, Math.max(0, Math.round(w / relief.schritt + (relief.n - 1) / 2)))); return relief.hoehen[j * relief.n + i]; };
+  const flieger = belebeHeute(gegenwart.objekte, { welt: auf, hoehe }).fahrten.filter((f) => f.art === 'flugzeug'), { takt } = gegenwart.objekte.find((q) => q.id === 'heute-flugplatz').plan;
+  const tuerme = gegenwart.objekte.flatMap((q) => (q.art === 'sendemast' ? [[auf(q.ort), q.hoehe]] : q.art === 'windraeder' ? q.raeder.map(([x, y, nabe, rotor]) => [auf([x, y]), nabe + rotor / 2]) : [])).map(([q, h]) => [q, h + hoehe(q)]);
+  let naechster = Infinity, amBoden = 0;
+  pruefe(flieger.length === 6 && flieger.every((f) => Math.abs(f.plan.dauer - takt) < 0.01 && f.plan.s(1) === 0), 'Flugzeuge: Umlauf passt nicht in den Takt');
+  for (let t = 0; t < takt; t++) {
+    const orte = flieger.map((f) => stelle(f, t));
+    amBoden += orte.filter((q) => q[2] - hoehe(q) < 2).length;
+    orte.forEach((q, i) => {
+      for (const p of orte.slice(i + 1)) naechster = Math.min(naechster, Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]));
+      for (const [ort, h] of tuerme) pruefe(weite(q, ort) > 150 || q[2] > h + 40, `Flugzeug: zu nah an einem Turm bei ${ort.map(Math.round)}`);
+      if (q[2] > 420) pruefe(q[2] - hoehe(q) > 120, `Flugzeug: zu tief über dem Hang bei ${q.map(Math.round)}`);
+    });
+  }
+  pruefe(naechster > 15, `Flugzeuge kommen sich auf ${naechster.toFixed(0)} m nahe`);
+  console.log(`Flugzeuge: Umlauf ${takt} s, kleinster Abstand ${naechster.toFixed(0)} m, im Schnitt ${(amBoden / takt).toFixed(1)} von ${flieger.length} am Boden, Tempo ${flieger.slice(0, 3).map((f) => Math.round((f.plan.s(f.plan.dauer / 2 + 1) - f.plan.s(f.plan.dauer / 2)) * 3.6)).join(', ')} km/h`);
+}
+{ // Sendemasten: stehen gerade, sinken stetig, liegen am Ende ganz am Boden, nicht auf der Sendehalle und nicht auf dem anderen Mast
+  const hang = ([x, z]) => 180 + x / 50 - z / 80, auf = (q) => [q[0] * M, q[1] * M], halle = gegenwart.objekte.find((q) => q.id === 'heute-sendehalle').polygon.map(auf);
+  const masten = gegenwart.objekte.filter((q) => q.art === 'sendemast').map((q) => ({ id: q.id, fuss: auf(q.ort), hoehe: q.hoehe, grad: q.grad }));
+  for (const m of masten) {
+    const lage = Array.from({ length: 61 }, (_, k) => sturz(m, k / 60, hang).punkte), ueber = ([x, y, z]) => y - hang([x, z]), spitze = lage.map((p) => ueber(p.at(-1)));
+    pruefe(Math.abs(spitze[0] - m.hoehe) < 1e-6 && lage[0].every(([x, , z]) => weite([x, z], m.fuss) < 1e-6), `${m.id}: steht nicht gerade`);
+    pruefe(spitze.every((h, k) => !k || h <= spitze[k - 1]) && lage.flat().every((p) => ueber(p) > -1e-6), `${m.id}: steigt beim Einsturz oder versinkt`);
+    pruefe(lage[60].every((p) => ueber(p) < 0.01), `${m.id}: liegt am Ende nicht am Boden`);
+    for (const p of lage.map((l) => l.map(([x, , z]) => [x, z]))) pruefe(!p.some((q) => drin(q, halle) || masten.some((n) => n !== m && weite(q, n.fuss) < 40)), `${m.id}: fällt auf die Sendehalle oder den anderen Mast`);
+  }
 }
 const halde = gegenwart.objekte.find((o) => o.art === 'halde'), polygon = gegenwart.objekte.find((o) => o.art === 'saarpolygon');
 pruefe(halde.hoehen.length % halde.spalten === 0, 'Halde: Raster unvollständig');

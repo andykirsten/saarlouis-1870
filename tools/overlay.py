@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFont
 Image.MAX_IMAGE_PIXELS = None  # der Originalscan hat 80 Megapixel
 FARBEN = {"land": "#0050ff", "vorgraben": "#0050ff", "wall": "#d00000", "vorwerk": "#ff7a00", "tenaille": "#ff7a00",
           "glacis": "#008a30", "block": "#c000c0", "platz": "#7a5c00", "weg": "#7a5c00",
-          "saar": "#0050ff", "bach": "#0050ff", "teich": "#0050ff", "strasse": "#c000c0", "dorf": "#d00000", "friedhof": "#008a30", "hoehe": "#7a5c00", "erdwall": "#d00000", "rayon": "#c000c0"}  # sonst schwarz
+          "saar": "#0050ff", "bach": "#0050ff", "teich": "#0050ff", "strasse": "#c000c0", "dorf": "#d00000", "friedhof": "#008a30", "hoehe": "#7a5c00", "erdwall": "#d00000", "rayon": "#c000c0", "ruine": "#d00000"}  # sonst schwarz
 
 plan, ausgabe, *rest = sys.argv[1:]
 DATEN = Path(__file__).parent.parent / "data"

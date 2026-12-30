@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from './three/OrbitControls.js';
 import { weite, zwischen, schwerpunkt, richtung, nachInnen, drin, versatz, fusspunkt, wuerfel } from './geometrie.js';
-import { belebe, stelle, ort, belebeHeute } from './leben.js';
+import { belebe, stelle, ort, belebeHeute, sturz, GLIEDER } from './leben.js';
 
 const $ = (id) => document.getElementById(id);
 // Ladeschirm: ein Schritt je geladener Datei und je Bauabschnitt
@@ -363,6 +363,22 @@ const baue = {
   dorf, torbau, faehre, friedhof, fernorte,
   dorfkirche(t, o) { heben(t, Math.max(0, gelaende(welt(o.turm)) - 0.2), () => dorfkirche(t, o)); },
   hoehe(t, o) { huegel(t, (m) => drin(m, o.p)); },
+  ruine(t, { linien, stuempfe }) { // Mauerreste mit Lücken, Turmstümpfe und Schutt. Eigener Würfel, damit sich sonst nichts verschiebt
+    const w = wuerfel(1354);
+    for (const l of linien.map((l) => l.map(welt))) for (let i = 1; i < l.length; i++) {
+      const [a, b] = [l[i - 1], l[i]], n = Math.ceil(weite(a, b) / 1.7), u = richtung(a, b);
+      for (let k = 0, h = 1.5; k < n; k++) {
+        const m = zwischen(a, b, (k + 0.5) / n), g = gelaende(m);
+        h = THREE.MathUtils.clamp(h + (w() - 0.5) * 1.6, 0.1, 3.2);
+        if (h > 0.5) kasten(t, m, u, weite(a, b) / n + 0.05, 1.6, g - 1.5, g + h, F.mauer);
+        if (w() < 0.45) { const q = [m[0] + (w() - 0.5) * 9, m[1] + (w() - 0.5) * 9], y = gelaende(q), d = w() * 3; kasten(t, q, [Math.cos(d), Math.sin(d)], 0.6 + w() * 1.3, 0.5 + w() * 0.8, y - 0.5, y + 0.2 + w() * 0.5, F.mauer); }
+      }
+    }
+    for (const [x, y, r, h] of stuempfe) for (let i = 0, m = welt([x, y]), g = gelaende(m); i < 8; i++) { // Ring aus acht Stücken, zur einen Seite ausgebrochen
+      const d = (i * Math.PI) / 4, q = [m[0] + Math.cos(d) * r, m[1] + Math.sin(d) * r];
+      kasten(t, q, [-Math.sin(d), Math.cos(d)], r * 0.86, 1.4, g - 2, g + h * (0.35 + 0.5 * Math.abs(Math.cos(d / 2)) + w() * 0.15), F.mauer);
+    }
+  },
   schlot(t, { p, hoehe }) {
     const r = weite(p[0], p[1]) / 2;
     helm(t, schwerpunkt(p), [[r, 0], [r * 0.6, hoehe], [r * 0.8, hoehe + 0.3], [r * 0.8, hoehe + 1], [r * 0.4, hoehe + 1]], F.backstein);
@@ -1206,10 +1222,11 @@ pflanze(baeume, laubwerk([[0, 0, 0, 2.2], [0.9, 1.1, 0.5, 1.5], [-1, 0.4, -0.7, 
     const weg = Math.max(RAHMEN[0][0] - p[0], p[0] - RAHMEN[2][0], RAHMEN[0][1] - p[1], p[1] - RAHMEN[2][1]);
     if (weg > 210 && weg < 4200 && bild[k] * 0.21 + bild[k + 1] * 0.72 + bild[k + 2] * 0.07 < 101) (bloecke[p.map((w) => Math.floor(w / 2000))] ??= []).push(p);
   }
+  const lichtung = Object.values(objekte).filter((o) => o.art === 'ruine').map((o) => schwerpunkt(o.linien.flat().map(welt)));
   for (const liste of Object.values(bloecke)) {
     const kronen = new THREE.InstancedMesh(laub, stoff, liste.length);
     liste.forEach((p, i) => {
-      const r = 21 + zufall() * 9;
+      const r = (21 + zufall() * 9) * !lichtung.some((m) => weite(m, p) < 85); // Größe 0 statt Weglassen, sonst verschöbe sich der übrige Wald
       kronen.setMatrixAt(i, lage.makeRotationY(zufall() * 6.28).scale(v3.set(r, 11 + zufall() * 8, r)).setPosition(p[0], gelaende(p) + 5, p[1]));
       kronen.setColorAt(i, farbton.copy(F.krone).multiplyScalar(0.38 + zufall() * 0.26));
     });
@@ -1480,6 +1497,21 @@ const baueHeute = {
       kasten(t, m, u, laenge, breite, g, g + hoehe, LICHT.cyan);
     }
   },
+  graeberfeld(t, o) { // Grabreihen alle 4 m, längs der längsten Seite jedes Felds
+    for (const p of o.felder.map((f) => f.map(welt))) {
+      const [a, b] = p.map((q, i) => [q, p[(i + 1) % p.length]]).sort((e, f) => weite(...f) - weite(...e))[0], u = richtung(a, b), v = [-u[1], u[0]];
+      const q = p.map((e) => [e[0] * u[0] + e[1] * u[1], e[0] * v[0] + e[1] * v[1]]), tiefen = q.map((e) => e[1]);
+      for (let d = Math.min(...tiefen) + 2; d < Math.max(...tiefen); d += 4) {
+        const s = q.flatMap((e, i) => { const f = q[(i + 1) % q.length]; return e[1] > d !== f[1] > d ? [e[0] + ((f[0] - e[0]) * (d - e[1])) / (f[1] - e[1])] : []; }).sort((e, f) => e - f);
+        for (let i = 1; i < s.length; i += 2) if (s[i] - s[i - 1] > 4) weg(t, [s[i - 1] + 1, s[i] - 1].map((e) => [u[0] * e + v[0] * d, u[1] * e + v[1] * d]), 1.6, 0.6, LICHT.gruen);
+      }
+    }
+    for (const l of o.wege) weg(t, l.map(welt), 2.2, 0.4, LICHT.her);
+    baueHeute.werk(t, o);
+  },
+  landebahn(t, { linien, breite }) { for (const l of linien) weg(t, l.map(welt), breite * M, 0.5, LICHT.her); },
+  haengedach(t, o) { heben(t, gelaende(schwerpunkt(o.p)), () => baueHeute.kristall(t, o)); }, // Stufen über dem Gelände, zur Mitte hin tiefer
+  sendemast(t, { ort, hoehe }) { const m = welt(ort), g = gelaende(m); for (let k = 0; k < GLIEDER; k++) fachwerk(t, ...[k, k + 1].map((i) => hoch(m, g + (hoehe * i) / GLIEDER)), 3.4, 3.4, 6); }, // je Glied ein Stück, damit er knicken kann
   windraeder(t, { raeder }) { // nur die Masten, die Rotoren drehen sich in `lichter`
     for (const [x, y, nabe] of raeder) { const m = welt([x, y]), g = gelaende(m); helm(t, m, [[2.6, g], [1.5, g + nabe]], LICHT.cyan); }
   },
@@ -1597,10 +1629,49 @@ for (const o of gegenwart.objekte) {
     hologramme.push(netz);
   }
 }
+// Die Sendemasten Europe 1 stürzen ein, wenn der Zeiger sie berührt, bleiben kurz liegen und wachsen nach.
+// `verbiege` rechnet jeden Punkt des Netzes aus der stehenden Form, die Seile lösen sich gleich zu Beginn
+const masten = gegenwart.objekte.filter((o) => o.art === 'sendemast').map((o) => {
+  const netz = hologramme.find((n) => n.userData.o === o), fuss = welt(o.ort), g = gelaende(fuss), seile = [];
+  for (const [glied, weit] of [[2, 55], [4, 100], [6.4, 150]]) for (let k = 0; k < 3; k++) {
+    const w = (k * Math.PI * 2) / 3 + 0.5, a = [fuss[0] + Math.cos(w) * weit, fuss[1] + Math.sin(w) * weit], q = zwischen(a, fuss, 0.45);
+    seile.push({ glied, anker: hoch(a, gelaende(a)), ende: hoch(q, gelaende(q) + 0.5) });
+  }
+  const linien = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(seile.length * 6), 3)), new THREE.LineBasicMaterial({ color: LICHT.cyan, transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false, fog: false }));
+  linien.renderOrder = 5;
+  const formen = [netz, ...netz.children].map(({ geometry: { attributes: { position } } }) => ({ position, steht: position.array.slice() }));
+  netz.add(linien);
+  netz.traverse((n) => { n.frustumCulled = false; });
+  const m = { id: o.id, netz, fuss, g, hoehe: o.hoehe, grad: o.grad, seile, linien, formen: [...new Map(formen.map((f) => [f.position, f])).values()], phase: 'steht', seit: 0, faellig: false };
+  verbiege(m, 0);
+  return m;
+});
+function verbiege(m, s) {
+  const { punkte, glieder } = sturz(m, s, gelaende), l = m.hoehe / GLIEDER;
+  for (const { position, steht } of m.formen) {
+    for (let i = 0; i < position.count; i++) {
+      const [x, y, z] = [0, 1, 2].map((j) => steht[i * 3 + j]), h = THREE.MathUtils.clamp((y - m.g) / l, 0, GLIEDER - 1e-6), k = Math.floor(h), f = h - k;
+      const [a, b] = [punkte[k], punkte[k + 1]], { u, neigung } = glieder[k], sin = Math.sin(neigung), laengs = (x - m.fuss[0]) * u[0] + (z - m.fuss[1]) * u[1], kippt = laengs * (Math.cos(neigung) - 1);
+      position.setXYZ(i, x + a[0] + (b[0] - a[0]) * f - m.fuss[0] + u[0] * kippt, a[1] + (b[1] - a[1]) * f + (1.7 - laengs) * sin, z + a[2] + (b[2] - a[2]) * f - m.fuss[1] + u[1] * kippt);
+    }
+    position.needsUpdate = true;
+  }
+  const seil = m.linien.geometry.attributes.position, los = THREE.MathUtils.clamp((s - 0.06) / 0.5, 0, 1) ** 2;
+  m.seile.forEach(({ glied, anker, ende }, i) => {
+    const k = Math.floor(glied), oben = punkte[k].map((w, j) => w + (punkte[k + 1][j] - w) * (glied - k));
+    seil.setXYZ(i * 2, ...anker);
+    seil.setXYZ(i * 2 + 1, ...oben.map((w, j) => w + (ende[j] - w) * los));
+  });
+  seil.needsUpdate = true;
+  m.netz.geometry.computeBoundingSphere(); // sonst träfe der Zeiger den liegenden Mast nicht
+}
 // Bewegte Lichter: Autos, Züge, Schiffe und Rotoren. Sie liegen wie die Figuren auf der Ebene BEWEGT und sind nicht anklickbar
 const lichter = new THREE.Group(), { fahrten } = belebeHeute(gegenwart.objekte, { welt, hoehe: gelaende });
 const quader = (l, h, b, unten = 0) => new THREE.BoxGeometry(l, h, b).toNonIndexed().translate(0, unten + h / 2, 0);
 const FAHRZEUG = { triebwagen: [quader(22.4, 3.7, 2.9, 0.4), LICHT.her, 1.8], strassenbahn: [quader(10.5, 3.2, 2.2, 0.3), LICHT.her, 1.6], schiff: [quader(105, 4.4, 11), LICHT.wasser, 2.2] };
+const flieger = {}; // Schulterdecker, 11 m Spannweite, Bug in Richtung x
+for (const [a, b, breite, hoehe] of [[[-4.6, 0.2, 0], [0, 0, 0], 0.7, 0.8], [[0, 0, 0], [3, 0, 0], 1.2, 1.4], [[0.7, 0.8, -5.5], [0.7, 0.8, 5.5], 1.5, 0.18], [[-4.2, 0.4, -1.8], [-4.2, 0.4, 1.8], 0.9, 0.14], [[-4, 0.4, 0], [-4.6, 2, 0], 0.14, 1]]) balken(flieger, a, b, breite, hoehe, LICHT.her);
+FAHRZEUG.flugzeug = [new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(flieger.her.pos, 3)), LICHT.her, 20];
 const fahrzeuge = fahrten.filter((f) => f.art !== 'auto').map((f) => [f, leuchtnetz(...FAHRZEUG[f.art])]), autos = fahrten.filter((f) => f.art === 'auto');
 const fluegel = {}, N = Math.atan2(-SUEDEN[1], SUEDEN[0]); // im Westwind wie der Rauch der Hütte
 for (let k = 0; k < 3; k++) { const w = (k * Math.PI * 2) / 3; balken(fluegel, [0, 0, 0], [Math.cos(w), Math.sin(w), 0], 0.02, 0.07); }
@@ -1631,9 +1702,12 @@ function bewegeHeute(t) {
     const o = stelle(f, t);
     n.visible = !!o;
     if (o) { n.position.set(o[0], o[2], o[1]); n.rotation.y = Math.atan2(-o[4], o[3]); }
+    if (f.art !== 'flugzeug') continue;
+    const vor = stelle(f, t - 1), nach = stelle(f, t + 1), weg = Math.hypot(nach[0] - vor[0], nach[1] - vor[1]), drehung = Math.atan2(vor[3] * nach[4] - vor[4] * nach[3], vor[3] * nach[3] + vor[4] * nach[4]);
+    n.rotation.set(weg > 40 ? Math.atan((drehung * weg) / 39) : 0, n.rotation.y, weg > 40 ? Math.atan2(nach[2] - vor[2], weg) : 0, 'YZX'); // Schräglage aus Kurve und Tempo, am Boden keine
+    n.scale.setScalar(THREE.MathUtils.clamp(kamera.position.distanceTo(n.position) / 450, 1, 14)); // aus der Ferne größer, sonst fände man sie nicht
   }
 }
-bewegeHeute(0);
 // Dämpft die Landschaft von 1870, sonst gingen die Hologramme im Tageslicht unter
 const schleier = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   transparent: true, depthTest: false, depthWrite: false, uniforms: { anteil: { value: 0 } },
@@ -1653,7 +1727,7 @@ steuerung.listenToKeyEvents(leinwand);
 const blickauf = (ziel, von, hoehe) => ({ blick: new THREE.Vector3(...hoch(welt(ziel), 0)), ort: new THREE.Vector3(...hoch(welt(von), hoehe)) });
 const START = blickauf([5620, 3400], [5150, 7100], 700), ALLES = blickauf([3500, 9000], [3000, 30500], 4700);
 
-let schmutzig = true, belebt = false, uhr = 0, flug = null, gewaehlt = null, aufbau = 0; // aufbau = Zeitpunkt, ab dem die Hologramme aus dem Boden wachsen
+let schmutzig = true, belebt = false, uhr = 0, flug = null, gewaehlt = null, aufbau = 0, schwebt = null, leistenhoehe = 0; // aufbau = Zeitpunkt, ab dem die Hologramme aus dem Boden wachsen, schwebt = Mast unter dem Zeiger
 steuerung.addEventListener('change', () => { schmutzig = true; }); // Das Mausrad ruft update() selbst auf, die Zeichenschleife sieht danach keine Bewegung mehr
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
 function fliege(blick, ort) {
@@ -1695,7 +1769,7 @@ const knoepfe = hauptbauten.map((h, i) => {
   nr.textContent = h.jahr ?? i + 1;
   name.textContent = h.name;
   k.append(nr, name);
-  k.addEventListener('click', () => waehle(h, true));
+  k.addEventListener('click', () => { if (h === gewaehlt) stuerze(h); waehle(h, true); });
   if (h.jahr) { $('heute').appendChild(document.createElement('li')).append(k); return k; }
   if (h.ort !== hauptbauten[i - 1]?.ort) {
     $('bauten').appendChild(document.createElement('h2')).textContent = h.ort;
@@ -1770,7 +1844,7 @@ for (const id of ['mit-beleg', 'mit-leben']) $(id).addEventListener('change', fa
 $('mit-heute').addEventListener('change', () => {
   const an = $('mit-heute').checked;
   $('heute').hidden = !an;
-  if (an) aufbau = performance.now();
+  if (an) aufbau = performance.now(); else schwebt = null;
   if (!an && gewaehlt?.jahr) waehle(null); else faerbe();
 });
 // Kompass: NORD ist der Kamerawinkel beim Blick nach Norden
@@ -1826,13 +1900,50 @@ function unterZeiger(e) { // Schild oder Bau. Ortsnamen haben keinen Listeneintr
   const m = schilder.find(({ kasten: k }) => k && x > k[0] && x < k[2] && y > k[1] && y < k[3]);
   if (m) return m;
   strahl.setFromCamera(new THREE.Vector2((x / r.width) * 2 - 1, 1 - (y / r.height) * 2), kamera);
-  return { h: hauptVon[strahl.intersectObjects([...netze, ...hologramme].filter((n) => n.visible), false)[0]?.object.userData.o.id] };
+  const treffer = strahl.intersectObjects([...netze, ...hologramme].filter((n) => n.visible), false)[0];
+  const mast = masten.find((m) => { // Masten sind aus der Ferne nur wenige Bildpunkte breit, deshalb zählen 10 daneben noch. Gemessen wird am stehenden Mast, auch wenn er liegt
+    if (!m.netz.visible) return false;
+    const [a, b] = [m.g, m.g + m.hoehe].map((y) => new THREE.Vector3(...hoch(m.fuss, y))), [p, q] = [a, b].map((w) => w.clone().project(kamera)), bild = (w) => [((w.x + 1) / 2) * r.width, ((1 - w.y) / 2) * r.height];
+    if (p.z > 1 || q.z > 1) return false;
+    const s = fusspunkt([x, y], bild(p), bild(q));
+    return weite([x, y], zwischen(bild(p), bild(q), s)) < 10 && !(treffer?.distance < kamera.position.distanceTo(a.lerp(b, s)) - 40); // 40 m Spielraum am Fuß
+  });
+  return { h: hauptVon[mast?.id ?? treffer?.object.userData.o.id] };
+}
+const mastVon = (h) => masten.find((m) => h?.objekte.includes(m.id));
+function stuerze(h) { const m = mastVon(h); if (m) m.faellig = true; } // fällt, sobald die Kamera angekommen ist
+function bewegeMasten(jetzt) {
+  for (const m of masten) {
+    const t = jetzt - m.seit, wechsle = (phase) => Object.assign(m, { phase, seit: jetzt });
+    if (m.phase === 'steht') {
+      if (m.id !== schwebt && !(m.faellig && !flug)) continue;
+      m.faellig = false;
+      wechsle('fällt');
+    } else if (m.phase === 'fällt') {
+      const s = ruhig.matches ? 1 : Math.min(1, t / 3000);
+      verbiege(m, s);
+      if (s === 1) wechsle('liegt');
+    } else if (m.phase === 'liegt') {
+      if (m.id === schwebt) m.seit = jetzt;
+      if (m.id === schwebt || t < 1500) continue;
+      verbiege(m, 0);
+      m.netz.scale.y = 0.001;
+      wechsle('wächst');
+    } else {
+      const w = ruhig.matches ? 1 : 1 - (1 - Math.min(1, t / 1500)) ** 3;
+      m.netz.scale.y = Math.max(0.001, w);
+      m.netz.position.y = m.g * (1 - m.netz.scale.y); // wächst aus dem Hang, nicht aus dem Talboden
+      if (w === 1) wechsle('steht');
+    }
+    schmutzig = true;
+  }
 }
 let gedrueckt = null;
 leinwand.addEventListener('pointerdown', (e) => { gedrueckt = [e.clientX, e.clientY]; });
 leinwand.addEventListener('pointerup', (e) => {
   if (!gedrueckt || Math.hypot(e.clientX - gedrueckt[0], e.clientY - gedrueckt[1]) > 5) return; // war Drehen, kein Klick
   const { h, b, punkt } = unterZeiger(e);
+  if (h && (b || e.pointerType !== 'mouse')) stuerze(h); // die Maus hat ihn schon beim Berühren umgeworfen
   if (h) return waehle(h, !!b); // ein Klick auf den Bau selbst öffnet nur die Tafel
   if (b) { waehle(null); fliegeZu(punkt, 1300); }
 });
@@ -1841,13 +1952,16 @@ leinwand.addEventListener('pointermove', (e) => {
   const { h, b } = unterZeiger(e);
   leinwand.style.cursor = h || b ? 'pointer' : 'grab';
   leinwand.title = h?.name ?? b?.textContent ?? '';
+  schwebt = mastVon(h)?.id ?? null;
 });
+leinwand.addEventListener('pointerleave', () => { schwebt = null; });
 
 new ResizeObserver(() => {
   const { clientWidth: b, clientHeight: h } = leinwand.parentElement;
   renderer.setSize(b, h, false);
   kamera.aspect = b / h;
   kamera.updateProjectionMatrix();
+  leistenhoehe = $('leiste').offsetHeight;
   schmutzig = true;
 }).observe(leinwand.parentElement);
 
@@ -1855,6 +1969,7 @@ kamera.position.copy(START.ort);
 steuerung.target.copy(START.blick);
 kamera.layers.enable(BEWEGT);
 $('mit-leben').checked = !ruhig.matches;
+bewegeHeute(0);
 faerbe();
 // Standbild: Ruht die Kamera, werden STUFEN Bilder mit leicht versetzter Sonne und Kamera gemittelt. Das glättet Schatten, Laub und Kanten
 const STUFEN = 32, vollbild = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
@@ -1923,7 +2038,7 @@ function verfeinere() {
 
 await abschnitt('Das erste Bild wird gezeichnet');
 const [ECKE0, , ECKE1] = rechteck(...umland.meta.blick), GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(ECKE0, 0)), new THREE.Vector3(...hoch(ECKE1, 0)));
-for (const { punkt } of namen) GRENZE.expandByPoint(punkt); // jeder Ortsname lässt sich anfahren
+for (const p of [...namen.map((n) => n.punkt), ...gegenwart.hauptbauten.map((h) => new THREE.Vector3(...hoch(welt(h.ansicht[0]), 0)))]) GRENZE.expandByPoint(p); // jeder Ortsname und jeder Fixpunkt lässt sich anfahren
 const v = new THREE.Vector3(), HOEHE_MIN = 13;
 let gezeichnet = 0;
 renderer.setAnimationLoop((jetzt) => {
@@ -1944,7 +2059,7 @@ renderer.setAnimationLoop((jetzt) => {
     schleier.material.uniforms.anteil.value = 0.45 * w;
     if (s === 1) aufbau = 0;
     schmutzig = true;
-  }
+  } else bewegeMasten(jetzt);
   steuerung.target.clamp(GRENZE.min, GRENZE.max);
   steuerung.target.y = gelaende([steuerung.target.x, steuerung.target.z]);
   const vorher = kamera.position.distanceTo(steuerung.target);
@@ -1987,7 +2102,7 @@ renderer.setAnimationLoop((jetzt) => {
   for (const m of schilder) { // was ein anderes Schild überdecken würde, entfällt, bis man näher kommt
     v.copy(m.punkt).project(kamera);
     const x = ((v.x + 1) / 2) * b, y = ((1 - v.y) / 2) * h, k = [x - m.breit / 2, y - m.hoch, x + m.breit / 2, y];
-    const weg = v.z > 1 || k[3] < 0 || (m.h?.jahr && !heute) || (m.h !== gewaehlt && belegt.some((n) => k[0] < n[2] - 3 && k[2] > n[0] + 3 && k[1] < n[3] - 3 && k[3] > n[1] + 3));
+    const weg = v.z > 1 || k[1] < leistenhoehe || (m.h?.jahr && !heute) || (m.h !== gewaehlt && belegt.some((n) => k[0] < n[2] - 3 && k[2] > n[0] + 3 && k[1] < n[3] - 3 && k[3] > n[1] + 3));
     m.b.hidden = weg;
     m.kasten = weg ? null : k;
     if (weg) continue;

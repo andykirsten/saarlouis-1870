@@ -74,13 +74,13 @@ export function strassennetz(linien) {
 
 // ---------- Fahrpläne: Weg in Abhängigkeit von der Zeit, mit Anfahren und Bremsen an jedem Halt ----------
 
+// Ein Halt kann mit `v` ein eigenes Tempo für die Strecke bis zu ihm vorgeben
 export function fahrplan(l, v, a = 1, halte = []) {
   const teile = [];
   let t = 0, s = 0, steht = false;
   for (const h of [...halte, { s: l, dauer: 0 }]) {
-    const d = h.s - s, bremst = h.dauer > 0, k = steht + bremst, tempo = k ? Math.min(v, Math.sqrt((2 * a * d) / k)) : v, r = tempo / a, dauer = d / tempo + (r * k) / 2;
-    if (d > 0) teile.push([t, s, d, tempo, steht ? r : 0, bremst ? r : 0, dauer]);
-    t += dauer * (d > 0);
+    const d = h.s - s, bremst = h.dauer > 0, k = steht + bremst, vmax = h.v ?? v, tempo = k ? Math.min(vmax, Math.sqrt((2 * a * d) / k)) : vmax, r = tempo / a, dauer = d / tempo + (r * k) / 2;
+    if (d > 0) { teile.push([t, s, d, tempo, steht ? r : 0, bremst ? r : 0, dauer]); t += dauer; }
     if (h.dauer) teile.push([t, h.s, 0]);
     t += h.dauer;
     s = h.s; steht = bremst;
@@ -265,5 +265,38 @@ export function belebeHeute(objekte, { welt, hoehe }) {
     const weg = strecke(linie, (q) => hoehe(q) + 1.2), plan = fahrplan(weg.l + 110, 3), mitte = naechste(weg, schwerpunkt(o('heute-bruecke').linien[0].map(welt)));
     for (const k of [0, 1, 2]) neu('schiff', { weg, plan, start: (mitte - (linie === saar ? 250 : 900)) / 3 + (k * plan.dauer) / 3, achse: 90, quer: 11 });
   }
+  // Sportflugzeuge aus Düren: Start nach Westen gegen den Wind, eine Runde über die Karte, Landung, auf dem Rollweg zurück.
+  // Alle fliegen gleich lang, deshalb wiederholt sich die Folge auf der Bahn und niemand kommt sich in die Quere
+  const flug = o('heute-flugplatz'), [ende, anfang] = [o('heute-landebahn').linien[0][0], o('heute-landebahn').linien[0].at(-1)].map(welt), n = flug.routen.length * 2;
+  const rollweg = o('heute-rollweg').linien[0].map(welt), zurueck = weite(rollweg[0], ende) < weite(rollweg.at(-1), ende) ? rollweg : [...rollweg].reverse();
+  const rund = (p) => { for (let k = 0; k < 5; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => [zwischen(p[i], b, 0.25), zwischen(p[i], b, 0.75)]), p.at(-1)]; return p; }; // Ecken abschneiden
+  const { dauer: luft, takt: umlauf, abheben, steigen, sinken } = flug.plan, halt = zwischen(anfang, ende, 0.93), a = 2.5;
+  flug.routen.forEach(({ hoehe: reise, punkte }, i) => {
+    const runde = rund([ende, ...punkte.map(welt), anfang]), weg = strecke([zurueck.at(-1), ...runde, ende, ...zurueck], () => 0);
+    const l = strecke([zurueck.at(-1), ...runde, halt], () => 0).l, auf = l - weite(anfang, halt) + 60, g = hoehe(anfang); // auf = Aufsetzpunkt
+    weg.p.forEach((q, k) => { q[2] = Math.max(hoehe(q), g + Math.min(reise - g, steigen * (weg.s[k] - abheben), sinken * (auf - weg.s[k]))) + 1; });
+    const tempo = (a * (luft - Math.sqrt(luft * luft - (4 * l) / a))) / 2, halte = [{ s: 0, dauer: 1 }, { s: l, dauer: 3, v: tempo }, { s: weg.l, dauer: 0.1, v: 11 }];
+    halte[0].dauer += umlauf - fahrplan(weg.l, tempo, a, halte).dauer; // Rest der Zeit am Start warten
+    const plan = fahrplan(weg.l, tempo, a, halte);
+    for (const k of [0, 1]) neu('flugzeug', { weg, plan, start: ((i + k * flug.routen.length) / n) * umlauf, achse: 3, offen: false });
+  });
   return { fahrten, zuege };
+}
+
+// Einsturz eines Sendemasts: Gelenkpunkte [x, y, z] vom Fuß zur Spitze und je Glied Fallrichtung und Neigung.
+// s läuft von 0 (steht) bis 1 (liegt). Der untere Teil kippt nach `grad`, der obere knickt fast in die Gegenrichtung ab
+export const GLIEDER = 7;
+export function sturz({ fuss, hoehe, grad }, s, boden) {
+  let [x, z] = fuss, h = 0;
+  const l = hoehe / GLIEDER, punkte = [[x, boden(fuss), z]], glieder = [];
+  for (let k = 0; k < GLIEDER; k++) {
+    const beginn = 0.06 * Math.abs(k - 2.5), q = Math.max(0, (s - beginn) / (1 - beginn)), neigung = (q ** 1.8 * Math.PI) / 2;
+    const w = ((grad + (k < 3 ? 0 : 155)) * Math.PI) / 180, u = [Math.cos(w), Math.sin(w)];
+    x += u[0] * l * Math.sin(neigung);
+    z += u[1] * l * Math.sin(neigung);
+    h += l * Math.cos(neigung);
+    punkte.push([x, boden([x, z]) + h, z]);
+    glieder.push({ u, neigung });
+  }
+  return { punkte, glieder };
 }

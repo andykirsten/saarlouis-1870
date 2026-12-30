@@ -8,7 +8,7 @@
 <style>
 :root {
   --papier: #efe6d2; --papier-dunkel: #e2d6bb; --tinte: #2a251f; --tinte-leise: #655a49;
-  --rot: #9c3327; --raum: #1f2a2b;
+  --rot: #9c3327; --raum: #1f2a2b; --leiste: 3.75rem;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -26,7 +26,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 h1 { margin: 0 .25rem .35rem; font-size: 1.6rem; line-height: 1.15; font-weight: 400; }
 #legende p { margin: 0 .25rem 1rem; color: var(--tinte-leise); font-size: .9rem; }
 #bauten ol, #heute { list-style: none; margin: 0; padding: 0; }
-#bauten h2 { margin: 1rem .25rem .2rem; font-size: 1.1rem; font-weight: 400; border-bottom: 1px solid var(--tinte); }
+#legende h2 { margin: 1rem .25rem .2rem; font-size: 1.1rem; font-weight: 400; border-bottom: 1px solid var(--tinte); }
 #bauten button, #heute button {
   display: grid; grid-template-columns: 1.9rem 1fr; width: 100%; padding: .3rem .25rem;
   border: 0; background: none; text-align: left; line-height: 1.3;
@@ -35,11 +35,23 @@ h1 { margin: 0 .25rem .35rem; font-size: 1.6rem; line-height: 1.15; font-weight:
 #bauten button:hover, #heute button:hover { background: var(--papier-dunkel); }
 #bauten button[aria-current=true], #heute button[aria-current=true] { background: var(--rot); color: #fff; }
 #bauten span, #heute span { font-variant-numeric: tabular-nums; }
-.schalter { display: block; padding: .3rem .25rem; cursor: pointer; }
-.schalter input { width: 1rem; height: 1rem; margin: 0 .5rem 0 0; accent-color: var(--rot); vertical-align: -.1rem; }
-.blick { margin: .6rem .25rem 0; padding: .4rem .8rem; border: 1px solid var(--tinte); background: none; }
-.blick:hover { background: var(--papier-dunkel); }
-#belege { margin: .25rem .25rem .5rem; padding: 0; list-style: none; font-size: .9rem; }
+/* Leiste über der Karte: gruppiert wie eine Symbolleiste von macOS, in den Farben der Seite */
+#leiste { position: absolute; inset: 0 0 auto; z-index: 2; height: var(--leiste); display: flex; align-items: center; gap: .75rem; padding: 0 1rem; border-bottom: 1px solid #2a251f59; background: #efe6d2d1; -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); }
+#leiste [role=group] { display: flex; gap: .15rem; }
+#leiste [role=group] + [role=group] { padding-left: .75rem; border-left: 1px solid #2a251f59; }
+#leiste [role=group] > div { position: relative; }
+#leiste button, #leiste label { position: relative; display: grid; justify-items: center; align-content: center; min-width: 4.9rem; height: 3.1rem; padding: 0 .5rem; border: 0; border-radius: .5rem; background: none; font-size: .8rem; line-height: 1.2; white-space: nowrap; cursor: pointer; }
+#leiste button:hover, #leiste label:hover { background: #2a251f1c; }
+#leiste button:active { background: #2a251f38; }
+#leiste label:has(:checked) { background: var(--rot); color: #fff; }
+#leiste label:has(:focus-visible) { outline: 3px solid var(--rot); outline-offset: 2px; }
+#leiste input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+#leiste svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+#belege, #plan-fehler { position: absolute; top: calc(100% + .9rem); margin: 0; padding: .7rem .9rem; border: 1px solid var(--tinte); border-radius: .5rem; background: var(--papier); font-size: .9rem; }
+#belege { right: 0; width: 18rem; list-style: none; }
+#belege li:has(i) { padding-left: 1.4rem; text-indent: -1.4rem; }
+#plan-fehler { left: 1rem; top: calc(100% + .5rem); }
+h2:has(+ #heute[hidden]) { display: none; }
 #belege i { display: inline-block; width: .9rem; height: .9rem; margin-right: .5rem; vertical-align: -.1rem; }
 details { margin: 1rem .25rem 0; font-size: .9rem; }
 summary { cursor: pointer; }
@@ -88,7 +100,7 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
 #kompass div button + button { border-left: 0; }
 #kompass div button:hover { background: var(--papier-dunkel); }
 #tafel {
-  position: absolute; right: 1rem; top: 1rem; width: min(23rem, calc(100% - 2rem)); max-height: calc(100% - 12rem);
+  position: absolute; right: 1rem; top: calc(var(--leiste) + 1rem); width: min(23rem, calc(100% - 2rem)); max-height: calc(100% - 12rem - var(--leiste));
   overflow-y: auto; padding: 1.1rem 1.25rem 1.2rem; background: var(--papier); border: 4px double var(--tinte);
 }
 #tafel h2 { margin: 0 4.5rem .15rem 0; font-size: 1.35rem; font-weight: 400; line-height: 1.2; }
@@ -102,11 +114,19 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
 #quellen { margin: 0; padding-left: 1.1rem; }
 [hidden] { display: none !important; }
 
+/* Neben der Tafel wäre für die Farblegende unter ihrem Knopf kein Platz mehr */
+@media (max-width: 72rem) { #leiste [role=group] > div { position: static; } #belege { left: 1rem; right: auto; top: calc(100% + .5rem); } }
 @media (max-width: 48rem) {
   body { grid-template-columns: 1fr; grid-template-rows: 62vh auto; }
   main { grid-row: 1; height: 62vh; }
   #legende { height: auto; }
-  #tafel { top: .5rem; right: .5rem; max-height: 45%; }
+  #tafel { top: auto; bottom: .5rem; right: .5rem; max-height: 45%; } /* unten, sonst verdeckt sie das gewählte Objekt */
+  #leiste { gap: .3rem; padding: 0 .3rem; }
+  #belege { left: .5rem; width: 14rem; padding: .5rem .7rem; font-size: .78rem; }
+  #leiste [role=group] { gap: 0; flex: 2; }
+  #leiste [role=group] + [role=group] { flex: 4; padding-left: .3rem; }
+  #leiste [role=group] > * { flex: 1; }
+  #leiste button, #leiste label { min-width: 0; padding: 0 .1rem; font-size: .68rem; }
   #kompass { right: .5rem; bottom: .5rem; }
   #rose { width: 4.5rem; height: 4.5rem; }
 }
@@ -166,15 +186,8 @@ addEventListener('error', () => ladefehler('Das Modell ließ sich nicht laden. B
   <div class="rahmen">
     <h1>Saarlouis und Nachbarorte um 1870</h1>
     <p>Festungsstadt nach dem Plan von 1767, einer Festungskarte um 1872, historischen Fotos und den Maßen der Schwesterfestung Neuf-Brisach. Die Nachbarorte von Wallerfangen bis Neuforweiler und der Horizont nach den Karten von 1882.</p>
-    <label class="schalter"><input type="checkbox" id="mit-leben">Szenerie beleben</label>
-    <label class="schalter"><input type="checkbox" id="mit-plan">Plan von 1767 und Karte von 1882 einblenden</label>
-    <p id="plan-fehler" role="alert" hidden>Plan und Karte ließen sich nicht laden. Bitte die Verbindung prüfen und noch einmal einschalten.</p>
-    <label class="schalter"><input type="checkbox" id="mit-beleg">Beleggrad einfärben</label>
-    <ul id="belege" hidden></ul>
-    <label class="schalter"><input type="checkbox" id="mit-heute">Gegenwart als Hologramm einblenden</label>
+    <h2>Gegenwart</h2>
     <ol id="heute" aria-label="Fixpunkte der Gegenwart" hidden></ol>
-    <button class="blick" id="uebersicht" type="button">Ganze Stadt zeigen</button>
-    <button class="blick" id="alle-orte" type="button">Alle Orte zeigen</button>
     <div id="bauten"></div>
     <details>
       <summary>Quellen und Grenzen des Modells</summary>
@@ -197,8 +210,10 @@ addEventListener('error', () => ladefehler('Das Modell ließ sich nicht laden. B
         <li>Verlauf der Äcker, Obstbäume und Beete ist angedeutet. Wald, Wiesen und Gärten folgen der Karte.</li>
         <li>Von Reduits, Blockhäusern, Magazinen, Fort Rauch und Schanze ist nur der Grundriss bekannt. Höhen, Dächer und Fenster sind vermutet, ebenso die Höhe der Erdwälle. Auf der Karte von 1882 fehlen alle Festungswerke, sie bestätigt also nur Gräben, Straßen und Gebäude. Der Graben am Kapuzinerretranchement endet im Modell an der Kante des Stadtplans.</li>
         <li>Belebte Szenerie: Spaziergänger, Marktstände, Soldaten, Fuhrwerke, Pflüger, Herde und Züge sind frei erfunden und zeigen, wie der Alltag ausgesehen haben könnte. Belegt ist der Rahmen: Der Große Markt war <a href="https://www.memotransfront.uni-saarland.de/pdf/markt_saarlouis.pdf" target="_blank" rel="noopener">Exerzierplatz</a>, das <a href="https://de.wikipedia.org/wiki/Infanterie-Regiment_%E2%80%9EGraf_Werder%E2%80%9C_(4._Rheinisches)_Nr._30" target="_blank" rel="noopener">Infanterie-Regiment 30</a> lag ab 1876 in der Stadt, der <a href="https://en.wikipedia.org/wiki/Saarlouis_Hauptbahnhof" target="_blank" rel="noopener">Bahnhof in Fraulautern</a> bestand seit 1858. Für Ochsengespanne und einen Pferdeomnibus fand sich kein Beleg. Fahrplan, Wagen und Uniformen sind vereinfacht, die Züge folgen viel dichter aufeinander als damals.</li>
-        <li>Hologramme der Gegenwart: eine Auswahl, kein Stadtmodell von heute. Lagen und Umrisse stammen von © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkenden</a> (ODbL), das Relief der Bergehalde aus <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> im Raster von 30 Metern. Belegt sind die Höhen von Ford-Hochhaus, St. Ludwig, Saarpolygon, dem <a href="https://www.kuladig.de/Objektansicht/KLD-343461" target="_blank" rel="noopener">Fördergerüst Duhamel</a>, den Türmen des Saardoms und den meisten Windrädern. Alle anderen Höhen sind vermutet oder aus Fotos geschätzt. Autobahnen und Saar haben eine einheitliche Breite, Schleusen, Anschlussstellen und die meisten Brücken fehlen. Gezeigt sind nur die Gustav-Heinemann-Brücke, die Peter-Neis-Brücke, die Fraulauterner Brücke und die Hängebrücke zwischen Lisdorf und Ensdorf, deren Bögen einem <a href="https://commons.wikimedia.org/wiki/File:1960_Br%C3%BCcke_L139_Ensdorf_Lisdorf.jpg" target="_blank" rel="noopener">Foto von 1960</a> folgen. Dazu kommt die Überführung am Autobahndreieck. Die B 405 ist nur zwischen Fraulautern und Felsberg eingezeichnet. Autos, Züge, Straßenbahn und Schiffe fahren nach einem erfundenen Fahrplan.</li>
-        <li>Offen geblieben: die Baujahre des Marienhaus Klinikums, der Fraulauterner Brücke, der B 405 und des Autobahndreiecks, die Höhe des Turms der Evangelischen Kirche und der genaue Verlauf der Straßenbahn. Das Baujahr 1968 der Gustav-Heinemann-Brücke nennt nur <a href="https://structurae.net/en/structures/gustav-heinemann-bridge-1968-saarlouis" target="_blank" rel="noopener">Structurae</a>. Für den Stadtgarten nennt die <a href="https://www.saarlouis.de/leben-in-saarlouis/touristisches/naherholung/parks-und-grunanlagen/?lang=de" target="_blank" rel="noopener">Stadt</a> 35 Hektar, der Umriss in OpenStreetMap misst 18. Gezeigt sind nur die dort einzeln erfassten Bäume. Die Westwallbunker zeigen den Stand von OpenStreetMap, nicht den Ausbau von 1940. IKEA kam laut <a href="https://www.saarlouis.de/leben-in-saarlouis/stadtportrait/stadtteile/lisdorf/" target="_blank" rel="noopener">Stadt</a> 1998 nach Lisdorf, <a href="https://de.wikipedia.org/wiki/IKEA_Deutschland" target="_blank" rel="noopener">Wikipedia</a> nennt zusätzlich 1981. Für das Wohngebiet Holzmühle ist nur die <a href="https://www.saarlouis.de/media/zj2bpxhw/3-0_lisdorf-holzm%C3%BChle_begr%C3%BCndung.pdf" target="_blank" rel="noopener">Planung von 1967</a> belegt, nicht das Jahr der ersten Häuser. Die alte <a href="https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_Saarlouis" target="_blank" rel="noopener">Holzmühle</a> aus dem 18. Jahrhundert steht im Modell als vereinfachter Weiler nach dem Plan von 1887.</li>
+        <li>Hologramme der Gegenwart: eine Auswahl, kein Stadtmodell von heute. Lagen und Umrisse stammen von © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkenden</a> (ODbL), das Relief der Bergehalde aus <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> im Raster von 30 Metern. Belegt sind die Höhen von Ford-Hochhaus, St. Ludwig, Saarpolygon, dem <a href="https://www.kuladig.de/Objektansicht/KLD-343461" target="_blank" rel="noopener">Fördergerüst Duhamel</a>, den Türmen des Saardoms und den meisten Windrädern. Alle anderen Höhen sind vermutet oder aus Fotos geschätzt. Autobahnen und Saar haben eine einheitliche Breite, Schleusen, Anschlussstellen und die meisten Brücken fehlen. Gezeigt sind nur die Gustav-Heinemann-Brücke, die Peter-Neis-Brücke, die Fraulauterner Brücke und die Hängebrücke zwischen Lisdorf und Ensdorf, deren Bögen einem <a href="https://commons.wikimedia.org/wiki/File:1960_Br%C3%BCcke_L139_Ensdorf_Lisdorf.jpg" target="_blank" rel="noopener">Foto von 1960</a> folgen. Dazu kommt die Überführung am Autobahndreieck. Die B 405 ist nur zwischen Fraulautern und Felsberg eingezeichnet. Autos, Züge, Straßenbahn und Schiffe fahren nach einem erfundenen Fahrplan, auch die Flugzeuge aus Düren fliegen erfundene Routen und sind aus der Ferne größer gezeichnet.</li>
+        <li>Sendemasten Europe 1: Gezeigt sind die zwei gesprengten Masten, deren Lage <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> verzeichnet. Die übrigen fehlen. Bauweise, Seile und Ablauf des Einsturzes sind erfunden.</li>
+        <li>Teufelsburg: Die Ruine von 1870 ist eine Annahme. Der Grundriss folgt den heutigen Mauern, die ab 1968 auf den alten Fundamenten entstanden.</li>
+        <li>Offen geblieben: das Eröffnungsjahr des Flugplatzes Düren, die Baujahre des Marienhaus Klinikums, der Fraulauterner Brücke, der B 405 und des Autobahndreiecks, die Höhe des Turms der Evangelischen Kirche und der genaue Verlauf der Straßenbahn. Das Baujahr 1968 der Gustav-Heinemann-Brücke nennt nur <a href="https://structurae.net/en/structures/gustav-heinemann-bridge-1968-saarlouis" target="_blank" rel="noopener">Structurae</a>. Für den Stadtgarten nennt die <a href="https://www.saarlouis.de/leben-in-saarlouis/touristisches/naherholung/parks-und-grunanlagen/?lang=de" target="_blank" rel="noopener">Stadt</a> 35 Hektar, der Umriss in OpenStreetMap misst 18. Gezeigt sind nur die dort einzeln erfassten Bäume. Die Westwallbunker zeigen den Stand von OpenStreetMap, nicht den Ausbau von 1940. IKEA kam laut <a href="https://www.saarlouis.de/leben-in-saarlouis/stadtportrait/stadtteile/lisdorf/" target="_blank" rel="noopener">Stadt</a> 1998 nach Lisdorf, <a href="https://de.wikipedia.org/wiki/IKEA_Deutschland" target="_blank" rel="noopener">Wikipedia</a> nennt zusätzlich 1981. Für das Wohngebiet Holzmühle ist nur die <a href="https://www.saarlouis.de/media/zj2bpxhw/3-0_lisdorf-holzm%C3%BChle_begr%C3%BCndung.pdf" target="_blank" rel="noopener">Planung von 1967</a> belegt, nicht das Jahr der ersten Häuser. Die alte <a href="https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_Saarlouis" target="_blank" rel="noopener">Holzmühle</a> aus dem 18. Jahrhundert steht im Modell als vereinfachter Weiler nach dem Plan von 1887.</li>
         <li>Das Schloss Beaumarais aus dem 17. Jahrhundert fehlt. Es stand 1870 am Platz des heutigen <a href="https://de.wikipedia.org/wiki/Ford-Hochhaus_(Saarlouis)" target="_blank" rel="noopener">Ford-Hochhauses</a> und wurde erst nach 1942 zerstört und abgetragen.</li>
         <li>Oberflächen: <a href="https://polyhaven.com/textures" target="_blank" rel="noopener">Poly Haven</a> (CC0). Fassaden, Quader, Wasser und Himmel sind berechnet.</li>
         <li>Fotos des Städtischen Museums sind verlinkt, nicht eingebunden.</li>
@@ -209,6 +224,22 @@ addEventListener('error', () => ladefehler('Das Modell ließ sich nicht laden. B
 <main inert>
   <canvas id="bild" tabindex="0" aria-label="3D-Modell der Festungsstadt. Ziehen dreht, Mausrad zoomt, Pfeiltasten verschieben. Alle Bauten stehen auch in der Liste."></canvas>
   <div id="marken" aria-hidden="true"></div>
+  <div id="leiste">
+    <div role="group" aria-label="Ansicht">
+      <button id="uebersicht" type="button" title="Zurück zur ganzen Festungsstadt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.8 5.7-3 9.3H7.2l-3-9.3zM12 8l3.3 2.4-1.3 3.9h-4l-1.3-3.9z"/></svg>Ganze Stadt</button>
+      <button id="alle-orte" type="button" title="Festung und alle Nachbarorte von oben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"/></svg>Alle Orte</button>
+    </div>
+    <div role="group" aria-label="Ebenen">
+      <label title="Spaziergänger, Soldaten, Fuhrwerke und Züge"><input type="checkbox" id="mit-leben"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM4 20v-5a4 4 0 0 1 8 0v5M16.5 11a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6zM15 20v-3.6a3 3 0 0 1 5.5-1.6V20"/></svg>Belebt</label>
+      <label title="Plan von 1767 und Karte von 1882 einblenden"><input type="checkbox" id="mit-plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 4.5-9 4.5-9-4.5zM3 12.5l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5"/></svg>Alte Karten</label>
+      <div>
+        <label title="Einfärben, wie gut jedes Objekt belegt ist"><input type="checkbox" id="mit-beleg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5s6 6.4 6 10.6a6 6 0 0 1-12 0c0-4.2 6-10.6 6-10.6zM12 17.2a3 3 0 0 0 3-3"/></svg>Beleggrad</label>
+        <ul id="belege" hidden></ul>
+      </div>
+      <label title="Fixpunkte der Gegenwart als Hologramm einblenden"><input type="checkbox" id="mit-heute"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7.5 4.3v9L12 20.6l-7.5-4.3v-9zM4.5 7.3L12 11.6l7.5-4.3M12 11.6v9"/></svg>Gegenwart</label>
+    </div>
+    <p id="plan-fehler" role="alert" hidden>Plan und Karte ließen sich nicht laden. Bitte die Verbindung prüfen und noch einmal einschalten.</p>
+  </div>
   <div id="kompass" role="group" aria-label="Kompass">
     <button id="rose" type="button" title="Nach Norden drehen" aria-label="Nach Norden drehen"><svg viewBox="-50 -50 100 100" aria-hidden="true">
       <circle r="49" fill="#efe6d2" stroke="#2a251f"/><circle r="35" fill="none" stroke="#2a251f" stroke-width=".6"/><circle r="33" fill="none" stroke="#2a251f" stroke-width="1.6" stroke-dasharray="1 4.76"/>

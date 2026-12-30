@@ -4,10 +4,11 @@ Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Frau
 
 - Festung mit Wällen, Gräben und Toren nach dem Plan von 1767, Außenwerke, Fort Rauch und Rodener Schanze nach einer Festungskarte um 1872, Umland nach den Messtischblättern von 1882
 - Festungsrayon mit seinen Grenzpfählen nach einem Plan von 1887
-- 61 Orte und Bauten mit Beschreibung, Datierung und Quellen
+- 62 Orte und Bauten mit Beschreibung, Datierung und Quellen
 - Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
 - Belebte Szenerie mit rund 1.300 Figuren: Spaziergänger, Marktstände, exerzierende Soldaten, Kutschen, Ochsengespanne, Schafherde, Fähren und Züge, die am Bahnhof halten (abschaltbar)
-- 30 Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Förderturm Duhamel, Stadtgarten, Westwall, vier Brücken, Autobahndreieck, B 405, L 139, Holzmühle, IKEA, Walzwerk und neuen Saarlauf bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, erhaltene Bauten von 1870 leuchten golden
+- Symbolleiste über der Karte für Ansichten und Ebenen: belebte Szenerie, alte Karten, Beleggrad, Gegenwart
+- 38 Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Förderturm Duhamel, Stadtgarten, Westwall, vier Brücken, Autobahndreieck, B 405, L 139, Holzmühle, IKEA, Walzwerk, Friedhof Neue Welt, Teufelsburg und Sendehalle Europe 1 bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, vom Flugplatz Düren starten Sportflugzeuge, die gesprengten Sendemasten stürzen beim Berühren ein, erhaltene Bauten von 1870 leuchten golden
 - Schwebende Ortsnamen und ein Kompass, der nach Norden dreht, zentriert und die Ansicht zurücksetzt
 - Ein Klick auf eine Nummer, ein Hologramm-Schild oder einen Ortsnamen fährt die Kamera dorthin
 - Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
@@ -50,6 +51,7 @@ Koordinatensystem und Architektur beschreibt [CLAUDE.md](CLAUDE.md).
 - Die belebte Szenerie ist erfunden. Belegt ist nur der Rahmen, etwa der Große Markt als Exerzierplatz.
 - Die Hologramme sind eine Auswahl. Lagen und Umrisse sind belegt, mehrere Höhen vermutet.
 - Das Schloss Beaumarais fehlt. Es stand 1870 am Platz des heutigen Ford-Hochhauses.
+- Die Ruine der Teufelsburg um 1870 ist eine Annahme, ihr Grundriss folgt den heute sichtbaren Mauern.
 - Von Reduits, Blockhäusern, Fort Rauch und Rodener Schanze sind nur die Grundrisse belegt, Höhen und Aussehen sind vermutet.
 
 ## Quellen und Lizenzen

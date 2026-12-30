@@ -15,13 +15,15 @@ python -I tools/overlay.py data/karte-1882.jpg AUSGABE.jpg [x0 y0 x1 y1] [gitter
 ```
 
 - `overlay.py` nimmt für den Plan von 1767 nur den Originalscan (nicht im Repo, Link in `index.html`). `data/plan-1767.jpg` ist auf `meta.tisch` zugeschnitten und ergäbe falsche Koordinaten.
-- `check.mjs` prüft Daten und die Positionen aus `leben.js`. Änderungen an `app.js` im Browser ansehen, auch mit den Schaltern „Plan … einblenden“ und „Beleggrad einfärben“.
+- `check.mjs` prüft Daten und die Positionen aus `leben.js`. Änderungen an `app.js` im Browser ansehen, auch mit den Ebenen „Alte Karten“ und „Beleggrad“ aus der Leiste.
 
 ## Architektur
 
 Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen, dann Bedienung und Zeichenschleife.
 
 **Ladeschirm.** `geschafft()` zählt jede geladene Datei, `abschnitt(text)` jeden Bauabschnitt und lässt den Browser zwischendurch zeichnen. Kommt eine Datei oder ein Abschnitt dazu, `LADESCHRITTE` anpassen. Fehler beim Start gehen an `ladefehler()` in `index.html`, die erste Meldung bleibt stehen. Der Grundriss im SVG ist aus `stadt.json` abgeleitet (Pixel durch 10).
+
+**Leiste.** `#leiste` in `index.html` trägt die Ansichten als Knöpfe und die Ebenen als Checkboxen (`mit-leben`, `mit-plan`, `mit-beleg`, `mit-heute`), die unsichtbar über ihrem Symbol liegen. Ihre Höhe steht in `--leiste`, Schilder darunter blendet die Zeichenschleife aus (`leistenhoehe`). Die Farblegende `#belege` klappt unter ihrem Knopf auf.
 
 **Koordinaten.** Alle Daten außer `hoehen.json` stehen in Pixeln des Originalscans von 1767 (x rechts, y unten), auch das Umland, dort auch negativ. `welt()` rechnet mit `meta.m_pro_px` in Meter `[x, z]` um. Höhe 0 ist der ebene Talboden, die Grabensohle liegt bei `SOHLE`. Im Umland hebt `gelaende(p)` auf die Hügel aus `hoehen.json` (Raster 100 m, ±14 km um die Tischmitte, 0 = 182 m NN, Talboden bis 190,5 m eben).
 
@@ -34,6 +36,7 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 - `fernflur.jpg`: Bodenfarben außerhalb von `meta.rahmen`, ±14 km um die Tischmitte (`FERN` in `app.js`). Innerhalb malt `flurkarte` die Farben aus `flur`. Grobe Baumkronen entstehen in `app.js`, wo das Bild Waldfarbe zeigt.
 - `vorgraben` ist ein Polygon, das `land` oder `boden` als Loch ausschneiden. Er muss ganz in genau einer dieser Flächen liegen. Lünetten stehen als `vorwerk` darin, Bauten darauf tragen `sockel: 1.2`. `trocken` lässt das Wasser weg, `tiefe` am `glacis` ist die Breite der Böschung in Metern. `erdwall` trägt die Brustwehr rechts der Laufrichtung. Bei `rayon` sind die Punkte die Pfähle, die Linie dazwischen zeigt `faerbe()` nur bei gewähltem Rayon.
 - Vier Arten tragen Besonderheiten: `bach` lässt das letzte Linienstück die Böschung hinablaufen, wenn es in der Saar endet, `hoehe` schneidet ein anklickbares Stück aus dem Gelände von `huegel()`, `fernorte` bündelt Dillingen (ohne die Hütte, die aus eigenen `bau`, `schlot` und `teich` besteht) und die übrigen Orte außerhalb des Rahmens in einem Objekt ohne Listeneintrag, `friedhof` baut Mauer, Wege und Gräber.
+- `ruine` baut Mauerreste (`linien`) und Turmstümpfe (`stuempfe`) mit eigenem `wuerfel()`. Der grobe Fernwald lässt um jede Ruine eine Lichtung, die Kronen dort haben Größe 0, damit die Folge von `zufall()` gleich bleibt.
 - `umland.json` hat Zeilen mit bis zu 237.000 Zeichen: per Skript auswerten, nicht ganz einlesen.
 
 **Von der Art zur Geometrie.** `baue[art](t, o)` schreibt Dreiecke in den Topf `t`, getrennt nach Oberfläche. `insBild()` macht daraus je Oberfläche ein Netz. Die Oberfläche ergibt sich in `OBERFLAECHE` aus der **Identität** des Farbobjekts: Konstanten aus `F`, `ZIEGEL` und `PUTZ` übergeben, ein neues `THREE.Color` landet ohne Textur in `schlicht`. Netze ab 10.000 Dreiecken teilt `stuecke()` in Kacheln von 4 km.
@@ -44,7 +47,11 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 
 **Belebte Szenerie.** `leben.js` rechnet Wege und Fahrpläne, `stelle(f, zeit)` liefert den Ort einer Figur allein aus der Zeit, ohne Zustand. Deshalb kann `check.mjs` jeden Zeitpunkt prüfen: niemand in Häusern oder im Wasser, Züge halten am Bahnhof. `leben.js` hat einen eigenen `wuerfel()` und ruft `zufall()` nie auf. `app.js` zeichnet je Figurenart ein instanziertes Netz aus `BAUSATZ`, Schatten rechnet `schattennetz`. `uhr` läuft nur, solange `belebt` gilt: Schalter an, Plan und Beleggrad aus.
 
-**Hologramme.** `baueHeute[art](t, o)` schreibt wie `baue` in den Topf, aber mit Farben aus `LICHT`. Die Netze liegen in `hologramme`, nicht in `netze`: ohne Schatten, Beleggrad und Höhenbild, aber anklickbar. Sie werden nach allen anderen Netzen gebaut und rufen kein `zufall()` auf. `schleier` dämpft die Landschaft dahinter, `aufbau` lässt sie beim Einschalten einmal aus dem Boden wachsen. Bewegtes (Autos, Züge, Schiffe, Rotoren) kommt aus `belebeHeute()` in `leben.js`, liegt in `lichter` und ist nicht anklickbar. `erhalten` legt eine goldene Hülle um die Netze der Bauten in `bauten`, `trasse` hat Punkte mit Höhe über dem Gelände `[x, y, Höhe]`. Die Regionalbahn fährt auf `heute-gleis`, nicht auf der Bahn von 1870, die in Fraulautern rund 30 m daneben liegt.
+**Hologramme.** `baueHeute[art](t, o)` schreibt wie `baue` in den Topf, aber mit Farben aus `LICHT`. Die Netze liegen in `hologramme`, nicht in `netze`: ohne Schatten, Beleggrad und Höhenbild, aber anklickbar. Sie werden nach allen anderen Netzen gebaut und rufen kein `zufall()` auf. `schleier` dämpft die Landschaft dahinter, `aufbau` lässt sie beim Einschalten einmal aus dem Boden wachsen. Bewegtes (Autos, Züge, Schiffe, Rotoren) kommt aus `belebeHeute()` in `leben.js`, liegt in `lichter` und ist nicht anklickbar. `erhalten` legt eine goldene Hülle um die Netze der Bauten in `bauten`, `trasse` hat Punkte mit Höhe über dem Gelände `[x, y, Höhe]`. `GRENZE` wächst mit den Blickzielen in `ansicht`. Die Regionalbahn fährt auf `heute-gleis`, nicht auf der Bahn von 1870, die in Fraulautern rund 30 m daneben liegt.
+
+**Sendemasten.** `sendemast` baut je Glied ein Stück Fachwerk. `sturz()` in `leben.js` liefert die Gelenkpunkte für einen Anteil s von 0 bis 1, `verbiege()` rechnet daraus alle Punkte des Netzes. `bewegeMasten()` führt je Mast die Phasen steht, fällt, liegt, wächst. Auslöser ist `schwebt` (Zeiger auf Mast oder Schild) oder `faellig` (Antippen, zweite Wahl in der Liste, wartet auf das Ende der Kamerafahrt).
+
+**Flugzeuge.** Routen, Reisehöhe und Takt stehen an `heute-flugplatz` (`routen`, `plan`). Alle Routen dauern gleich lang (`dauer`), das Tempo ergibt sich aus ihrer Länge. `takt` ist so gewählt, dass die Landung vor dem nächsten Aufrollen liegt. Nach jeder Änderung prüft `check.mjs` Abstände, Hänge, Windräder und Masten.
 
 **Schilder.** `schilder` enthält Hologramme, Ortsnamen und Nummern in der Reihenfolge ihres Vorrangs. Was ein früheres Schild überdecken würde, blendet die Zeichenschleife aus, nur das gewählte bleibt immer stehen. Ein Klick auf ein Schild fährt die Kamera hin (`fliegeZu` oder `ansicht`), ein Klick auf den Bau selbst öffnet nur die Tafel. `GRENZE` reicht bis zu jedem Ortsnamen.
 
