@@ -1509,6 +1509,7 @@ const baueHeute = {
     for (const l of o.wege) weg(t, l.map(welt), 2.2, 0.4, LICHT.her);
     baueHeute.werk(t, o);
   },
+  platz(t, { p, hoehe, linien, breite }) { deckel(t, p, hoehe, LICHT.cyan); for (const l of linien) weg(t, l.map(welt), breite, hoehe + 0.3, LICHT.her); }, // über den Brüstungen der alten Brücke, `linien` = Markierung im Pflaster
   landebahn(t, { linien, breite }) { for (const l of linien) weg(t, l.map(welt), breite * M, 0.5, LICHT.her); },
   haengedach(t, o) { heben(t, gelaende(schwerpunkt(o.p)), () => baueHeute.kristall(t, o)); }, // Stufen über dem Gelände, zur Mitte hin tiefer
   sendemast(t, { ort, hoehe }) { const m = welt(ort), g = gelaende(m); for (let k = 0; k < GLIEDER; k++) fachwerk(t, ...[k, k + 1].map((i) => hoch(m, g + (hoehe * i) / GLIEDER)), 3.4, 3.4, 6); }, // je Glied ein Stück, damit er knicken kann

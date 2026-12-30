@@ -8,7 +8,7 @@ Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Frau
 - Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
 - Belebte Szenerie mit rund 1.300 Figuren: Spaziergänger, Marktstände, exerzierende Soldaten, Kutschen, Ochsengespanne, Schafherde, Fähren und Züge, die am Bahnhof halten (abschaltbar)
 - Symbolleiste über der Karte für Ansichten und Ebenen: belebte Szenerie, alte Karten, Beleggrad, Gegenwart
-- 38 Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Förderturm Duhamel, Stadtgarten, Westwall, vier Brücken, Autobahndreieck, B 405, L 139, Holzmühle, IKEA, Walzwerk, Friedhof Neue Welt, Teufelsburg und Sendehalle Europe 1 bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, vom Flugplatz Düren starten Sportflugzeuge, die gesprengten Sendemasten stürzen beim Berühren ein, erhaltene Bauten von 1870 leuchten golden
+- 39 Fixpunkte der Gegenwart als zuschaltbare Hologramme, vom Kleinen Markt über der alten Festungsbrücke (1890) über Evangelische Kirche, Förderturm Duhamel, Stadtgarten, Westwall, vier Brücken, Autobahndreieck, B 405, L 139, Holzmühle, IKEA, Walzwerk, Friedhof Neue Welt, Teufelsburg und Sendehalle Europe 1 bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, vom Flugplatz Düren starten Sportflugzeuge, die gesprengten Sendemasten stürzen beim Berühren ein, erhaltene Bauten von 1870 leuchten golden
 - Schwebende Ortsnamen und ein Kompass, der nach Norden dreht, zentriert und die Ansicht zurücksetzt
 - Ein Klick auf eine Nummer, ein Hologramm-Schild oder einen Ortsnamen fährt die Kamera dorthin
 - Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
