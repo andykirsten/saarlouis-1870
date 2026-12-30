@@ -240,7 +240,8 @@ export function belebeHeute(objekte, { welt, hoehe }) {
     }
   };
   for (const l of o('heute-autobahn').linien) autos(strecke(l.map(welt), (q) => hoehe(q) + 4), 31, 190, 0);
-  for (const l of o('heute-strasse').linien) autos(steigend(l.map(([x, y, h]) => [x, y, h + 1])), 12, 75, 2.7);
+  for (const [id, abstand, quer] of [['heute-strasse', 75, 2.7], ['heute-b405', 150, 2.1], ['heute-lisdorf-strasse', 150, 2.1], ['heute-dreieck', 150, 3]])
+    for (const l of o(id).linien) autos(steigend(l.map(([x, y, h]) => [x, y, h + 1])), 12, abstand, quer);
 
   // Regionalbahn auf den heutigen Gleisen, hält am Hauptbahnhof
   const bahn = o('heute-gleis').linie.map(welt);

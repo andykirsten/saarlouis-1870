@@ -4,6 +4,20 @@ import { weite, zwischen, schwerpunkt, richtung, nachInnen, drin, versatz, fussp
 import { belebe, stelle, ort, belebeHeute } from './leben.js';
 
 const $ = (id) => document.getElementById(id);
+// Ladeschirm: ein Schritt je geladener Datei und je Bauabschnitt
+const LADESCHRITTE = 32;
+let ladeschritt = 0;
+function geschafft(was) {
+  $('ladebalken').value = ++ladeschritt / LADESCHRITTE;
+  $('laden').style.setProperty('--anteil', ladeschritt / LADESCHRITTE);
+  return was;
+}
+// Vor jedem längeren Rechenstück aufrufen, sonst käme der Browser nicht zum Zeichnen. Im verdeckten Tab gibt es keine Bilder, dort geht es nach 100 ms weiter
+async function abschnitt(text) {
+  $('meldung').textContent = text;
+  geschafft();
+  await new Promise((weiter) => { requestAnimationFrame(() => setTimeout(weiter)); setTimeout(weiter, 100); });
+}
 const BELEGE = {
   belegt: ['Belegt durch Foto, Grundriss oder erhaltenen Bau', '#3f7a55'],
   plan: ['Aus dem Plan von 1767', '#5b8fbd'],
@@ -195,11 +209,12 @@ function bogenfenster(t, a, b, n, breite, sockel, hoehe) {
 
 // ---------- Stadt ----------
 
+$('meldung').textContent = 'Pläne und Karten werden geladen';
 const [daten, umland, relief, gegenwart, lebensdaten] = await Promise.all(['stadt', 'umland', 'hoehen', 'gegenwart', 'leben'].map(async (name) => {
   const r = await fetch(`data/${name}.json`);
   if (!r.ok) throw new Error(`data/${name}.json: HTTP ${r.status}`);
-  return r.json();
-})).catch((e) => { $('meldung').textContent = `Die Modelldaten ließen sich nicht laden (${e.message}).`; throw e; });
+  return geschafft(await r.json());
+})).catch((e) => { ladefehler(`Die Modelldaten ließen sich nicht laden (${e.message}).`); throw e; });
 
 const M = daten.meta.m_pro_px;
 const [X0, Y0, X1, Y1] = daten.meta.tisch;
@@ -630,7 +645,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas: leinwand, antialias: true });
 } catch (e) {
-  $('meldung').textContent = 'Dieser Browser stellt kein WebGL bereit, das Modell braucht es zum Zeichnen.';
+  ladefehler('Dieser Browser stellt kein WebGL bereit, das Modell braucht es zum Zeichnen.');
   throw e;
 }
 // Auf langsamen Geräten sinkt die Auflösung während der Bewegung, im Stand gilt wieder die volle
@@ -900,12 +915,13 @@ himmel.material.uniforms.spiegel.value = 0;
 szene.add(himmel);
 
 const lader = new THREE.TextureLoader();
-const lade = async (name, farbraum) => kacheln(await lader.loadAsync(`data/texturen/${name}.jpg`), farbraum);
+const lade = async (name, farbraum) => geschafft(kacheln(await lader.loadAsync(`data/texturen/${name}.jpg`), farbraum));
 // Außerhalb des Kartenrahmens gilt dieses Bild: ±14 km um die Tischmitte, aus den Karten von 1882 berechnet
-const FERN = 28000, fernflur = kacheln(await lader.loadAsync('data/fernflur.jpg').catch((e) => { $('meldung').textContent = 'Das Bild data/fernflur.jpg ließ sich nicht laden.'; throw e; }), THREE.SRGBColorSpace);
+const FERN = 28000, fernflur = kacheln(await lader.loadAsync('data/fernflur.jpg').catch((e) => { ladefehler('Das Bild data/fernflur.jpg ließ sich nicht laden.'); throw e; }), THREE.SRGBColorSpace);
+geschafft();
 const BILDER = Object.fromEntries(await Promise.all(['ziegel', 'schiefer', 'putz', 'stein', 'pflaster', 'gras', 'acker', 'weg']
   .map(async (n) => [n, await Promise.all([lade(n, THREE.SRGBColorSpace), lade(`${n}-relief`, THREE.NoColorSpace)])])).catch((e) => {
-  $('meldung').textContent = 'Die Texturen in data/texturen ließen sich nicht laden.';
+  ladefehler('Die Texturen in data/texturen ließen sich nicht laden.');
   throw e;
 }));
 BILDER.quader = QUADER;
@@ -1048,7 +1064,9 @@ function insBild(t, o) {
     netze.push(netz);
   }
 }
-for (const o of Object.values(objekte)) {
+const bauliste = Object.values(objekte), portion = Math.ceil(bauliste.length / 6);
+for (const [i, o] of bauliste.entries()) {
+  if (i % portion === 0) await abschnitt('Wälle, Straßen und Häuser werden gebaut');
   const t = {};
   baue[o.art](t, o);
   insBild(t, o);
@@ -1080,6 +1098,7 @@ for (const o of Object.values(objekte)) {
   GEMEINSAM.hoehenbild.value = bild.texture;
 }
 
+await abschnitt('Bäume werden gepflanzt');
 const lage = new THREE.Matrix4(), farbton = new THREE.Color();
 // Blattwerk: linke Bildhälfte dicht (Kern), rechte Hälfte Büschel mit Lücken
 const blattwerk = textur(512, 256, (g) => {
@@ -1208,6 +1227,7 @@ function punktstoff() {
   szene.add(new THREE.Points(g, punktstoff()));
 }
 
+await abschnitt('Die Stadt wird belebt');
 // ---------- Belebte Szenerie: Figuren aus leben.js. Alles Bewegte liegt auf einer eigenen Ebene und wird im Stand über das Standbild gezeichnet ----------
 
 const BEWEGT = 1, JE_BILD = { dunkel: { value: 0 } }; // dunkel = Schleier der Hologramme, den das Standbild schon enthält
@@ -1374,6 +1394,7 @@ function bewege(t) {
   if (lichter.visible) bewegeHeute(t);
 }
 
+await abschnitt('Hologramme werden vorbereitet');
 // ---------- Gegenwart: Fixpunkte von heute als Hologramme über dem Tal von 1870 ----------
 
 const LICHT = Object.fromEntries(Object.entries({ cyan: '#62e6ff', wasser: '#4aa8ff', hin: '#ff6a55', her: '#ffe7b0', gold: '#ffd23c', beton: '#c9a4ff', gruen: '#7dff9a', wahl: '#ffc25c' }).map(([k, v]) => [k, new THREE.Color(v)]));
@@ -1458,10 +1479,14 @@ const baueHeute = {
       helm(t, m, ringe, LICHT.cyan);
     }
   },
-  trasse(t, { linien, breite }) { // Punkte [x, y, Höhe], jede Richtung rechts ihrer Mittellinie
+  trasse(t, { linien, breite }) { // Punkte [x, y, Höhe über dem Gelände], jede Richtung rechts ihrer Mittellinie
     linien.forEach((l, i) => {
-      const p = l.map(welt), [a, b] = [0.2, 0.2 + breite * M].map((d) => versatz(p, d).map((q, k) => hoch(q, l[k][2] + 0.3)));
-      for (let k = 1; k < p.length; k++) viereck(t, a[k - 1], b[k - 1], b[k], a[k], i ? LICHT.her : LICHT.hin);
+      const fein = l.flatMap((b, k) => { // höchstens 20 m je Stück, damit der Hang nicht durchstößt
+        const a = l[k - 1] ?? b, n = Math.ceil((weite(a, b) * M) / 20) || 1;
+        return Array.from({ length: n }, (_, j) => a.map((w, m) => w + ((b[m] - w) * (j + 1)) / n));
+      });
+      const p = fein.map(welt), [a, b] = [0.2, 0.2 + breite * M].map((d) => versatz(p, d).map((q, k) => hoch(q, fein[k][2] + 0.3 + gelaende(q))));
+      for (let k = 1; k < p.length; k++) viereck(t, a[k - 1], b[k - 1], b[k], a[k], i % 2 ? LICHT.her : LICHT.hin);
     });
   },
   balkenbruecke(t, { linien, breite, hoehe, pfeiler }) { // je Fahrtrichtung ein Überbau, `pfeiler` als Anteil der Länge
@@ -1469,6 +1494,19 @@ const baueHeute = {
       const [a, b] = l.map(welt), u = richtung(a, b);
       balken(t, hoch(a, hoehe - 0.6), hoch(b, hoehe - 0.6), breite * M, 1.2);
       for (const k of pfeiler) kasten(t, zwischen(a, b, k), u, 1.6, breite * M * 0.7, 0, hoehe - 1.2, LICHT.cyan);
+    }
+  },
+  // Stabbogen nach Foto: Die Fahrbahn hängt an zwei Stahlbögen. `stich` = Bogenhöhe, `abstand` = Bögen auseinander, beides in Metern
+  bogenbruecke(t, o) {
+    baueHeute.balkenbruecke(t, o);
+    const [a, b] = o.linien[0].map(welt), u = richtung(a, b), n = 12, bogen = (k) => o.hoehe + (o.stich * 4 * k * (n - k)) / n ** 2;
+    const auf = (k, s, y) => { const m = zwischen(a, b, k / n), d = (s * o.abstand) / 2; return [m[0] - u[1] * d, y, m[1] + u[0] * d]; };
+    for (let k = 1; k <= n; k++) {
+      for (const s of [-1, 1]) {
+        balken(t, auf(k - 1, s, bogen(k - 1)), auf(k, s, bogen(k)), 0.8, 1.1);
+        if (k < n) balken(t, auf(k, s, o.hoehe), auf(k, s, bogen(k)), 0.15, 0.15); // Hänger
+      }
+      if (k > 1 && k < n - 1) balken(t, auf(k, -1, bogen(k)), auf(k, 1, bogen(k)), 0.5, 0.5);
     }
   },
   gleisspur(t, { p, breite }) { for (const s of [-1, 1]) weg(t, versatz(p, (s * breite * M) / 4), 0.35, 0.6, LICHT.her); },
@@ -1870,6 +1908,7 @@ function verfeinere() {
   zeigeStandbild();
 }
 
+await abschnitt('Das erste Bild wird gezeichnet');
 const [ECKE0, , ECKE1] = rechteck(...umland.meta.blick), GRENZE = new THREE.Box3(new THREE.Vector3(...hoch(ECKE0, 0)), new THREE.Vector3(...hoch(ECKE1, 0)));
 for (const { punkt } of namen) GRENZE.expandByPoint(punkt); // jeder Ortsname lässt sich anfahren
 const v = new THREE.Vector3(), HOEHE_MIN = 13;
@@ -1946,4 +1985,5 @@ renderer.setAnimationLoop((jetzt) => {
     m.b.style.setProperty('--faden', `${Math.max(0, ((1 - v.y) / 2) * h - y)}px`);
   }
 });
-$('meldung').hidden = true;
+for (const e of document.querySelectorAll('[inert]')) e.inert = false;
+$('laden').classList.add('fertig'); // blendet mit dem ersten Bild aus

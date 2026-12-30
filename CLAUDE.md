@@ -21,6 +21,8 @@ python -I tools/overlay.py data/karte-1882.jpg AUSGABE.jpg [x0 y0 x1 y1] [gitter
 
 Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen, dann Bedienung und Zeichenschleife.
 
+**Ladeschirm.** `geschafft()` zählt jede geladene Datei, `abschnitt(text)` jeden Bauabschnitt und lässt den Browser zwischendurch zeichnen. Kommt eine Datei oder ein Abschnitt dazu, `LADESCHRITTE` anpassen. Fehler beim Start gehen an `ladefehler()` in `index.html`, die erste Meldung bleibt stehen. Der Grundriss im SVG ist aus `stadt.json` abgeleitet (Pixel durch 10).
+
 **Koordinaten.** Alle Daten außer `hoehen.json` stehen in Pixeln des Originalscans von 1767 (x rechts, y unten), auch das Umland, dort auch negativ. `welt()` rechnet mit `meta.m_pro_px` in Meter `[x, z]` um. Höhe 0 ist der ebene Talboden, die Grabensohle liegt bei `SOHLE`. Im Umland hebt `gelaende(p)` auf die Hügel aus `hoehen.json` (Raster 100 m, ±14 km um die Tischmitte, 0 = 182 m NN, Talboden bis 190,5 m eben).
 
 **Daten.**
@@ -41,7 +43,7 @@ Ablauf in `app.js`: Daten laden, je Objekt Dreiecke erzeugen, daraus Netze bauen
 
 **Belebte Szenerie.** `leben.js` rechnet Wege und Fahrpläne, `stelle(f, zeit)` liefert den Ort einer Figur allein aus der Zeit, ohne Zustand. Deshalb kann `check.mjs` jeden Zeitpunkt prüfen: niemand in Häusern oder im Wasser, Züge halten am Bahnhof. `leben.js` hat einen eigenen `wuerfel()` und ruft `zufall()` nie auf. `app.js` zeichnet je Figurenart ein instanziertes Netz aus `BAUSATZ`, Schatten rechnet `schattennetz`. `uhr` läuft nur, solange `belebt` gilt: Schalter an, Plan und Beleggrad aus.
 
-**Hologramme.** `baueHeute[art](t, o)` schreibt wie `baue` in den Topf, aber mit Farben aus `LICHT`. Die Netze liegen in `hologramme`, nicht in `netze`: ohne Schatten, Beleggrad und Höhenbild, aber anklickbar. Sie werden nach allen anderen Netzen gebaut und rufen kein `zufall()` auf. `schleier` dämpft die Landschaft dahinter, `aufbau` lässt sie beim Einschalten einmal aus dem Boden wachsen. Bewegtes (Autos, Züge, Schiffe, Rotoren) kommt aus `belebeHeute()` in `leben.js`, liegt in `lichter` und ist nicht anklickbar. `erhalten` legt eine goldene Hülle um die Netze der Bauten in `bauten`, `trasse` hat Punkte mit Höhe `[x, y, Höhe]`. Die Regionalbahn fährt auf `heute-gleis`, nicht auf der Bahn von 1870, die in Fraulautern rund 30 m daneben liegt.
+**Hologramme.** `baueHeute[art](t, o)` schreibt wie `baue` in den Topf, aber mit Farben aus `LICHT`. Die Netze liegen in `hologramme`, nicht in `netze`: ohne Schatten, Beleggrad und Höhenbild, aber anklickbar. Sie werden nach allen anderen Netzen gebaut und rufen kein `zufall()` auf. `schleier` dämpft die Landschaft dahinter, `aufbau` lässt sie beim Einschalten einmal aus dem Boden wachsen. Bewegtes (Autos, Züge, Schiffe, Rotoren) kommt aus `belebeHeute()` in `leben.js`, liegt in `lichter` und ist nicht anklickbar. `erhalten` legt eine goldene Hülle um die Netze der Bauten in `bauten`, `trasse` hat Punkte mit Höhe über dem Gelände `[x, y, Höhe]`. Die Regionalbahn fährt auf `heute-gleis`, nicht auf der Bahn von 1870, die in Fraulautern rund 30 m daneben liegt.
 
 **Schilder.** `schilder` enthält Hologramme, Ortsnamen und Nummern in der Reihenfolge ihres Vorrangs. Was ein früheres Schild überdecken würde, blendet die Zeichenschleife aus, nur das gewählte bleibt immer stehen. Ein Klick auf ein Schild fährt die Kamera hin (`fliegeZu` oder `ansicht`), ein Klick auf den Bau selbst öffnet nur die Tafel. `GRENZE` reicht bis zu jedem Ortsnamen.
 

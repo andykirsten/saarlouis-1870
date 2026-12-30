@@ -6,7 +6,7 @@ Klickbares 3D-Modell der Festungsstadt Saarlouis und der Nachbarorte Roden, Frau
 - 45 Orte und Bauten mit Beschreibung, Datierung und Quellen
 - Plan von 1767 und Karte von 1882 lassen sich über das Modell legen
 - Belebte Szenerie mit rund 1.300 Figuren: Spaziergänger, Marktstände, exerzierende Soldaten, Kutschen, Ochsengespanne, Schafherde, Fähren und Züge, die am Bahnhof halten (abschaltbar)
-- 24 Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Förderturm Duhamel, Stadtgarten, Westwall, drei Brücken, Walzwerk und neuen Saarlauf bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, erhaltene Bauten von 1870 leuchten golden
+- 30 Fixpunkte der Gegenwart als zuschaltbare Hologramme, von der Evangelischen Kirche (1906) über Förderturm Duhamel, Stadtgarten, Westwall, vier Brücken, Autobahndreieck, B 405, L 139, Holzmühle, IKEA, Walzwerk und neuen Saarlauf bis zum Saarpolygon. Autos, Regionalbahn, Schiffe und Windräder bewegen sich, erhaltene Bauten von 1870 leuchten golden
 - Schwebende Ortsnamen und ein Kompass, der nach Norden dreht, zentriert und die Ansicht zurücksetzt
 - Ein Klick auf eine Nummer, ein Hologramm-Schild oder einen Ortsnamen fährt die Kamera dorthin
 - Der Beleggrad jedes Objekts lässt sich einfärben: belegt, aus Plan oder Karte, Analogie oder vermutet
@@ -19,7 +19,7 @@ Es gibt keinen Build und nichts zu installieren. Die Seite braucht einen lokalen
 python -m http.server 8000
 ```
 
-Danach <http://localhost:8000> öffnen. Ziehen dreht, das Mausrad zoomt, die Pfeiltasten verschieben. Ein Klick auf einen Bau oder einen Listeneintrag öffnet die Beschreibung.
+Danach <http://localhost:8000> öffnen. Unter Windows erledigt beides ein Doppelklick auf `start.bat`. Ziehen dreht, das Mausrad zoomt, die Pfeiltasten verschieben. Ein Klick auf einen Bau oder einen Listeneintrag öffnet die Beschreibung.
 
 ## Aufbau
 

@@ -49,7 +49,22 @@ details ul { padding-left: 1.1rem; }
 main { position: relative; height: 100vh; overflow: hidden; }
 canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
-#meldung { position: absolute; inset: 0; display: grid; place-content: center; padding: 2rem; color: var(--papier); text-align: center; }
+/* Ladeschirm: der Grundriss der Festung zeichnet sich mit dem Fortschritt (--anteil, 0 bis 1) */
+#laden { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1.5rem; background: var(--papier); text-align: center; transition: opacity .6s, visibility .6s; }
+#laden.fertig { opacity: 0; visibility: hidden; }
+#laden svg { width: min(30rem, 84vw, 58vh); fill: none; stroke-linejoin: round; }
+#laden .grund { stroke: #cdbf9f; }
+#laden .strich { stroke: var(--rot); stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--anteil, 0)); transition: stroke-dashoffset .4s; }
+#grundriss .wall { stroke-width: 5; }
+#grundriss .werk { stroke-width: 2.5; }
+#grundriss .graben { stroke-width: 1.5; }
+#laden p { margin: 0; }
+#laden .titel { font-size: 1.6rem; line-height: 1.15; }
+#ladebalken { width: min(20rem, 84vw); height: .5rem; appearance: none; border: 1px solid var(--tinte); background: none; }
+#ladebalken::-webkit-progress-bar { background: none; }
+#ladebalken::-webkit-progress-value { background: var(--rot); }
+#ladebalken::-moz-progress-bar { background: var(--rot); }
+@media (prefers-reduced-motion: reduce) { #laden, #laden .strich { transition: none; } }
 #marken { isolation: isolate; position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 #marken b {
   position: absolute; left: 0; top: 0; min-width: 1.45rem; padding: 0 .25rem; text-align: center;
@@ -99,13 +114,65 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
 <script type="importmap">{"imports": {"three": "./three/three.module.js"}}</script>
 </head>
 <body>
-<nav id="legende" aria-label="Bauten und Ansicht">
+<div id="laden">
+  <svg viewBox="322 58 578 535" aria-hidden="true">
+    <defs>
+      <g id="grundriss">
+        <path class="graben" pathLength="1" d="M428 148 464 159 495 153 515 93 561 125 581 98 601 125 626 109 656 133 672 119 685 138 737 118 747 169 781 168 783 187 834 201 823 258 837 264 833 278 894 327 840 368 851 385 854 394 825 402 847 456 786 464 792 492 762 494 758 562 696 534 681 557 664 539 632 585 590 545 575 568 557 547 504 588 489 554"/>
+        <path class="werk" pathLength="1" d="M519 196 533 152 570 178 546 194Z"/>
+        <path class="werk" pathLength="1" d="M671 188 712 169 719 216 692 207 686 204Z"/>
+        <path class="werk" pathLength="1" d="M765 299 802 327 766 354 760 329Z"/>
+        <path class="werk" pathLength="1" d="M717 440 712 485 669 467 688 449 693 447Z"/>
+        <path class="werk" pathLength="1" d="M570 478 531 504 518 460 547 463Z"/>
+        <path class="werk" pathLength="1" d="M361 350 328 326 361 301 365 325Z"/>
+        <path class="werk" pathLength="1" d="M462 201 433 153 513 175 510 185 509 197 470 200Z"/>
+        <path class="werk" pathLength="1" d="M394 146 411 83 441 64 498 90 493 101 430 140Z"/>
+        <path class="werk" pathLength="1" d="M470 484 469 490 437 509 417 474 445 456Z"/>
+        <path class="werk" pathLength="1" d="M519 215 537 215 542 220 565 212 565 204 580 193 584 201 577 207 577 212 556 221 533 228 530 222 519 221Z"/>
+        <path class="werk" pathLength="1" d="M659 200 671 213 669 221 691 233 696 228 713 231 712 242 701 240 697 244 676 233 658 221 659 214 651 207Z"/>
+        <path class="werk" pathLength="1" d="M749 296 745 311 737 315 737 340 745 341 750 358 741 361 737 351 733 349 733 304 737 302 740 293Z"/>
+        <path class="werk" pathLength="1" d="M712 422 696 426 690 421 667 434 669 442 656 454 651 448 657 441 656 435 676 423 698 411 700 415 710 413Z"/>
+        <path class="werk" pathLength="1" d="M578 463 564 450 564 445 541 437 535 444 518 444 520 434 529 434 533 429 553 437 576 444 576 450 583 455Z"/>
+        <path class="werk" pathLength="1" d="M565 128 581 102 597 128Z"/>
+        <path class="werk" pathLength="1" d="M656 142 672 124 684 149Z"/>
+        <path class="werk" pathLength="1" d="M749 175 777 172 771 201 764 198 761 187Z"/>
+        <path class="werk" pathLength="1" d="M806 260 833 266 818 290 812 283 812 272 804 267Z"/>
+        <path class="werk" pathLength="1" d="M857 308 865 308 888 326 866 343 857 343Z"/>
+        <path class="werk" pathLength="1" d="M834 366 851 392 816 400 816 397 831 368Z"/>
+        <path class="werk" pathLength="1" d="M824 425 833 428 844 456 815 458 808 454 812 446 821 442 820 430Z"/>
+        <path class="werk" pathLength="1" d="M782 459 789 490 756 490 777 459Z"/>
+        <path class="werk" pathLength="1" d="M755 524 756 560 725 538Z"/>
+        <path class="werk" pathLength="1" d="M694 526 680 556 661 531Z"/>
+        <path class="werk" pathLength="1" d="M646 550 646 560 632 580 610 560 611 552Z"/>
+        <path class="werk" pathLength="1" d="M591 536 575 566 555 538Z"/>
+        <path class="werk" pathLength="1" d="M529 560 528 567 505 585 495 560 495 552Z"/>
+        <path class="wall" pathLength="1" d="M466 214 517 213 520 235 595 210 583 191 623 162 656 199 641 214 710 255 716 233 763 244 750 290 730 287 730 365 751 361 765 409 715 420 710 398 640 440 656 455 620 491 580 464 592 445 517 420 517 443 463 443 475 380 494 387 494 267 475 272Z"/>
+        <path class="wall" pathLength="1" d="M445 398 357 406 374 355 387 362 387 292 374 297 360 252 450 255Z"/>
+      </g>
+    </defs>
+    <use class="grund" href="#grundriss"/>
+    <g class="strich"><use href="#grundriss"/></g>
+  </svg>
+  <p class="titel">Saarlouis um 1870</p>
+  <progress id="ladebalken" max="1" value="0" aria-label="Ladefortschritt"></progress>
+  <p id="meldung" role="status">Programm wird geladen</p>
+</div>
+<script>
+// Steht hier und nicht in app.js, damit auch ein Fehler beim Laden von app.js selbst eine Meldung ergibt. Die erste gilt
+function ladefehler(text) {
+  if (ladebalken.hidden) return;
+  ladebalken.hidden = true;
+  meldung.textContent = text;
+}
+addEventListener('error', () => ladefehler('Das Modell ließ sich nicht laden. Bitte die Seite neu laden.'), true);
+</script>
+<nav id="legende" inert aria-label="Bauten und Ansicht">
   <div class="rahmen">
     <h1>Saarlouis und Nachbarorte um 1870</h1>
     <p>Festungsstadt nach dem Plan von 1767, historischen Fotos und den Maßen der Schwesterfestung Neuf-Brisach. Die Nachbarorte von Wallerfangen bis Neuforweiler und der Horizont nach den Karten von 1882.</p>
     <label class="schalter"><input type="checkbox" id="mit-leben">Szenerie beleben</label>
     <label class="schalter"><input type="checkbox" id="mit-plan">Plan von 1767 und Karte von 1882 einblenden</label>
-    <p id="plan-fehler" role="alert" hidden>Plan und Karte ließen sich nicht laden. Läuft der lokale Server noch?</p>
+    <p id="plan-fehler" role="alert" hidden>Plan und Karte ließen sich nicht laden. Bitte die Verbindung prüfen und noch einmal einschalten.</p>
     <label class="schalter"><input type="checkbox" id="mit-beleg">Beleggrad einfärben</label>
     <ul id="belege" hidden></ul>
     <label class="schalter"><input type="checkbox" id="mit-heute">Gegenwart als Hologramm einblenden</label>
@@ -132,8 +199,8 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
         <li>Verlauf der Äcker, Obstbäume und Beete ist angedeutet. Wald, Wiesen und Gärten folgen der Karte.</li>
         <li>Nicht dargestellt ist das Fort Rauch zwischen Stadt und Lisdorf. Eine ältere preußische Karte zeigt es, die von 1882 nicht mehr.</li>
         <li>Belebte Szenerie: Spaziergänger, Marktstände, Soldaten, Fuhrwerke, Pflüger, Herde und Züge sind frei erfunden und zeigen, wie der Alltag ausgesehen haben könnte. Belegt ist der Rahmen: Der Große Markt war <a href="https://www.memotransfront.uni-saarland.de/pdf/markt_saarlouis.pdf" target="_blank" rel="noopener">Exerzierplatz</a>, das <a href="https://de.wikipedia.org/wiki/Infanterie-Regiment_%E2%80%9EGraf_Werder%E2%80%9C_(4._Rheinisches)_Nr._30" target="_blank" rel="noopener">Infanterie-Regiment 30</a> lag ab 1876 in der Stadt, der <a href="https://en.wikipedia.org/wiki/Saarlouis_Hauptbahnhof" target="_blank" rel="noopener">Bahnhof in Fraulautern</a> bestand seit 1858. Für Ochsengespanne und einen Pferdeomnibus fand sich kein Beleg. Fahrplan, Wagen und Uniformen sind vereinfacht, die Züge folgen viel dichter aufeinander als damals.</li>
-        <li>Hologramme der Gegenwart: eine Auswahl, kein Stadtmodell von heute. Lagen und Umrisse stammen von © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkenden</a> (ODbL), das Relief der Bergehalde aus <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> im Raster von 30 Metern. Belegt sind die Höhen von Ford-Hochhaus, St. Ludwig, Saarpolygon, dem <a href="https://www.kuladig.de/Objektansicht/KLD-343461" target="_blank" rel="noopener">Fördergerüst Duhamel</a>, den Türmen des Saardoms und den meisten Windrädern. Alle anderen Höhen sind vermutet oder aus Fotos geschätzt. Autobahnen und Saar haben eine einheitliche Breite, Schleusen, Anschlussstellen und die meisten Brücken fehlen. Gezeigt sind nur die Gustav-Heinemann-Brücke, die Peter-Neis-Brücke und die Fraulauterner Brücke. Autos, Züge, Straßenbahn und Schiffe fahren nach einem erfundenen Fahrplan.</li>
-        <li>Offen geblieben: die Baujahre des Marienhaus Klinikums und der Fraulauterner Brücke, die Höhe des Turms der Evangelischen Kirche und der genaue Verlauf der Straßenbahn. Das Baujahr 1968 der Gustav-Heinemann-Brücke nennt nur <a href="https://structurae.net/en/structures/gustav-heinemann-bridge-1968-saarlouis" target="_blank" rel="noopener">Structurae</a>. Für den Stadtgarten nennt die <a href="https://www.saarlouis.de/leben-in-saarlouis/touristisches/naherholung/parks-und-grunanlagen/?lang=de" target="_blank" rel="noopener">Stadt</a> 35 Hektar, der Umriss in OpenStreetMap misst 18. Gezeigt sind nur die dort einzeln erfassten Bäume. Die Westwallbunker zeigen den Stand von OpenStreetMap, nicht den Ausbau von 1940.</li>
+        <li>Hologramme der Gegenwart: eine Auswahl, kein Stadtmodell von heute. Lagen und Umrisse stammen von © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkenden</a> (ODbL), das Relief der Bergehalde aus <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> im Raster von 30 Metern. Belegt sind die Höhen von Ford-Hochhaus, St. Ludwig, Saarpolygon, dem <a href="https://www.kuladig.de/Objektansicht/KLD-343461" target="_blank" rel="noopener">Fördergerüst Duhamel</a>, den Türmen des Saardoms und den meisten Windrädern. Alle anderen Höhen sind vermutet oder aus Fotos geschätzt. Autobahnen und Saar haben eine einheitliche Breite, Schleusen, Anschlussstellen und die meisten Brücken fehlen. Gezeigt sind nur die Gustav-Heinemann-Brücke, die Peter-Neis-Brücke, die Fraulauterner Brücke und die Hängebrücke zwischen Lisdorf und Ensdorf, deren Bögen einem <a href="https://commons.wikimedia.org/wiki/File:1960_Br%C3%BCcke_L139_Ensdorf_Lisdorf.jpg" target="_blank" rel="noopener">Foto von 1960</a> folgen. Dazu kommt die Überführung am Autobahndreieck. Die B 405 ist nur zwischen Fraulautern und Felsberg eingezeichnet. Autos, Züge, Straßenbahn und Schiffe fahren nach einem erfundenen Fahrplan.</li>
+        <li>Offen geblieben: die Baujahre des Marienhaus Klinikums, der Fraulauterner Brücke, der B 405 und des Autobahndreiecks, die Höhe des Turms der Evangelischen Kirche und der genaue Verlauf der Straßenbahn. Das Baujahr 1968 der Gustav-Heinemann-Brücke nennt nur <a href="https://structurae.net/en/structures/gustav-heinemann-bridge-1968-saarlouis" target="_blank" rel="noopener">Structurae</a>. Für den Stadtgarten nennt die <a href="https://www.saarlouis.de/leben-in-saarlouis/touristisches/naherholung/parks-und-grunanlagen/?lang=de" target="_blank" rel="noopener">Stadt</a> 35 Hektar, der Umriss in OpenStreetMap misst 18. Gezeigt sind nur die dort einzeln erfassten Bäume. Die Westwallbunker zeigen den Stand von OpenStreetMap, nicht den Ausbau von 1940. IKEA kam laut <a href="https://www.saarlouis.de/leben-in-saarlouis/stadtportrait/stadtteile/lisdorf/" target="_blank" rel="noopener">Stadt</a> 1998 nach Lisdorf, <a href="https://de.wikipedia.org/wiki/IKEA_Deutschland" target="_blank" rel="noopener">Wikipedia</a> nennt zusätzlich 1981. Für das Wohngebiet Holzmühle ist nur die <a href="https://www.saarlouis.de/media/zj2bpxhw/3-0_lisdorf-holzm%C3%BChle_begr%C3%BCndung.pdf" target="_blank" rel="noopener">Planung von 1967</a> belegt, nicht das Jahr der ersten Häuser. Die alte <a href="https://de.wikipedia.org/wiki/Liste_der_Baudenkm%C3%A4ler_in_Saarlouis" target="_blank" rel="noopener">Holzmühle</a> aus dem 18. Jahrhundert fehlt im Modell von 1870.</li>
         <li>Das Schloss Beaumarais aus dem 17. Jahrhundert fehlt. Es stand 1870 am Platz des heutigen <a href="https://de.wikipedia.org/wiki/Ford-Hochhaus_(Saarlouis)" target="_blank" rel="noopener">Ford-Hochhauses</a> und wurde erst nach 1942 zerstört und abgetragen.</li>
         <li>Oberflächen: <a href="https://polyhaven.com/textures" target="_blank" rel="noopener">Poly Haven</a> (CC0). Fassaden, Quader, Wasser und Himmel sind berechnet.</li>
         <li>Fotos des Städtischen Museums sind verlinkt, nicht eingebunden.</li>
@@ -141,7 +208,7 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
     </details>
   </div>
 </nav>
-<main>
+<main inert>
   <canvas id="bild" tabindex="0" aria-label="3D-Modell der Festungsstadt. Ziehen dreht, Mausrad zoomt, Pfeiltasten verschieben. Alle Bauten stehen auch in der Liste."></canvas>
   <div id="marken" aria-hidden="true"></div>
   <div id="kompass" role="group" aria-label="Kompass">
@@ -160,7 +227,6 @@ canvas:focus-visible { outline-offset: -4px; outline-color: var(--papier); }
     </svg></button>
     <div><button id="zentrieren" type="button" title="Stadt oder gewählten Bau in die Bildmitte holen">Zentrieren</button><button id="zuruecksetzen" type="button" title="Zurück zur Startansicht">Zurücksetzen</button></div>
   </div>
-  <div id="meldung" role="status">Modell wird geladen. Bleibt diese Meldung stehen, die Seite über einen lokalen Server öffnen:<br>python -m http.server 8000</div>
   <section id="tafel" aria-live="polite" aria-labelledby="name" hidden>
     <h2 id="name"></h2>
     <button id="zu" type="button">Schließen</button>

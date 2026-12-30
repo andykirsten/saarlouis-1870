@@ -1,0 +1,21 @@
+# Statische Dateien hinter dem Cloudflare Tunnel von Curlhard, liegt auf dem Server unter /opt/saarlouis.
+# Der Tunnel erreicht den Dienst als http://saarlouis:80 (Public Hostname im Cloudflare-Dashboard).
+name: saarlouis
+
+services:
+  saarlouis:
+    image: nginx:alpine
+    volumes:
+      - ./site:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks: [curlhard]
+    restart: unless-stopped
+    mem_limit: 64m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  curlhard:
+    external: true
+    name: deploy_default

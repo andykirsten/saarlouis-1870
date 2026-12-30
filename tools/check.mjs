@@ -164,8 +164,17 @@ for (const { id, jahr, ansicht } of gegenwart.hauptbauten) {
 }
 { // Die Brücken führen wirklich über Gleis und Fluss, Bäume und Teiche liegen im Stadtgarten
   const o = (id) => gegenwart.objekte.find((q) => q.id === id), park = o('heute-stadtgarten');
-  for (const [bruecke, unten] of [['heute-fraulautern-bruecke', 'heute-gleis'], ['heute-peter-neis', 'heute-saar'], ['heute-bruecke', 'heute-saar']])
+  for (const [bruecke, unten] of [['heute-fraulautern-bruecke', 'heute-gleis'], ['heute-peter-neis', 'heute-saar'], ['heute-bruecke', 'heute-saar'], ['heute-haengebruecke', 'heute-saar']])
     pruefe(o(bruecke).linien.every(([a, b]) => o(unten).linie.some((c, i, l) => i && kreuzen(a, b, l[i - 1], c))), `${bruecke}: führt nicht über ${unten}`);
+  // Die B 405 führt von Fraulautern über die Peter-Neis-Brücke bis Felsberg, auf der Brücke in deren Höhe
+  const [[x0, y0], [x1, y1]] = o('heute-peter-neis').linien[0], mitte = [(x0 + x1) / 2, (y0 + y1) / 2], nah = (name, q) => weite(umland.orte.find(([n]) => n === name).slice(1, 3), q) * M < 700;
+  for (const l of o('heute-b405').linien) {
+    pruefe(l.some((b, i) => i && abstand(mitte, l[i - 1], b) * M < 3 && Math.min(l[i - 1][2], b[2]) > o('heute-peter-neis').hoehe - 0.3), 'heute-b405: nicht auf der Peter-Neis-Brücke');
+    pruefe(['Fraulautern', 'Felsberg'].every((ort) => nah(ort, l[0]) || nah(ort, l.at(-1))), 'heute-b405: endet nicht in Fraulautern und Felsberg');
+  }
+  const an = (id, q) => Math.min(...o(id).linien.flatMap((l) => l.slice(1).map((b, i) => abstand(q, l[i], b) * M)));
+  for (const l of o('heute-lisdorf-strasse').linien) pruefe([l[0], l.at(-1)].some((q) => an('heute-b405', q) < 5), 'heute-lisdorf-strasse: endet nicht an der B 405');
+  for (const l of o('heute-dreieck').linien) pruefe([l[0], l.at(-1)].every((q) => an('heute-autobahn', q) < 6 && q[2] === 3), 'heute-dreieck: Rampe endet nicht auf der Autobahn');
   pruefe([...park.baeume, ...park.wasser.flat()].every((q) => drin(q, park.polygon)), 'heute-stadtgarten: Baum oder Teich außerhalb');
 }
 const halde = gegenwart.objekte.find((o) => o.art === 'halde'), polygon = gegenwart.objekte.find((o) => o.art === 'saarpolygon');
